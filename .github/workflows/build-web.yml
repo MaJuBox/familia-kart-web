@@ -1,0 +1,167 @@
+# Família Kart no navegador — build (GitHub Actions)
+# Arquitetura: este repositório guarda só as NOSSAS modificações (overlay/,
+# patches/, tools/). O workflow clona o port WebAssembly do SuperTuxKart
+# num commit fixado, aplica overlay + patches, compila o motor, baixa os
+# assets LQ oficiais (sha256 conferido), gera a Lunna de teste (+ gato
+# Leonardo, se o gerador existir), poda o conteúdo e empacota o site em
+# work/web (artefato "familia-kart-web").
+name: Build Família Kart (navegador)
+
+on:
+  workflow_dispatch:
+    inputs:
+      size_budget_mib:
+        description: "Teto do pacote (MiB, soma gzip de work/web)"
+        required: false
+        default: "70"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_REPO: https://github.com/MatiusRock1/stkwebassembly.git
+  # HEAD do port (contém wasm/). NÃO usar o BASE_COMMIT.txt do port:
+  # ele é o commit-base do stk-code oficial e não tem wasm/ nem o port.
+  UPSTREAM_COMMIT: a06981243a62ea1f134b14741a5b3aa7e83b9e78
+  # Teto de tamanho do carregamento inicial (soma gzip). Meta ~45 MiB;
+  # 70 MiB é o teto provisório até o primeiro build medir o real.
+  SIZE_BUDGET_MIB: ${{ inputs.size_budget_mib || '70' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest   # público: 4 vCPU / 16 GB RAM / 14 GB disco
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clonar o port WebAssembly (commit fixado)
+        run: |
+          git init upstream
+          git -C upstream remote add origin "$UPSTREAM_REPO"
+          git -C upstream fetch --depth 1 origin "$UPSTREAM_COMMIT"
+          git -C upstream checkout FETCH_HEAD
+          # Trava: se o commit não for o do port (ex.: BASE_COMMIT do
+          # stk-code), estes arquivos não existem e o build para aqui,
+          # com erro claro, em vez de quebrar depois sem explicação.
+          test -f upstream/wasm/Dockerfile
+          test -f upstream/wasm/scripts/fetch_assets.py
+          test -f upstream/wasm/build.sh
+          echo "upstream ok: $UPSTREAM_COMMIT (wasm/ presente)"
+
+      - name: Aplicar overlay Família Kart + patches (desempenho)
+        run: |
+          cp -r overlay/. upstream/
+          python3 patches/perf_defaults.py upstream/src/config/user_config.hpp
+
+      - name: Imagem da toolchain (Emscripten fixado do port)
+        run: docker build -t stk-wasm:toolchain upstream/wasm
+
+      - name: Compilar o motor (WASM, Release/-O3)
+        run: >
+          docker run --rm -v "$PWD/upstream:/src" -v stk-wasm-build:/build
+          stk-wasm:toolchain sh wasm/build.sh
+
+      - name: Cache dos assets LQ
+        uses: actions/cache@v4
+        with:
+          path: work/stk-assets.zip
+          key: stk-assets-lq-a71746082a2fc6e165bbeceb30407b43e42e3d2a345795279a1c2a7cb98724d4
+
+      - name: Baixar assets LQ oficiais (sha256 conferido pelo fetch)
+        run: python3 upstream/wasm/scripts/fetch_assets.py work
+
+      - name: Dependências dos geradores (Pillow, NumPy, fonte da placa)
+        run: |
+          python3 -m pip install --quiet "pillow>=10,<12" "numpy>=1.26,<3"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-dejavu-core
+
+      - name: Gerar a Lunna de teste (sem binários no git, sem prévias no pacote)
+        run: |
+          python3 tools/build_lunna.py work/extra-assets/karts/lunna --no-preview
+          test -f work/extra-assets/karts/lunna/kart.xml
+          test -f work/extra-assets/karts/lunna/lunna.spm
+          if find work/extra-assets -name 'previa-*.png' | grep -q .; then
+            echo "ERRO: prévia vazou para extra-assets (iria para o pacote)"
+            exit 1
+          fi
+
+      # Gancho do Construtor 2 (tolerante à ausência): se o gerador do
+      # gato Leonardo existir, ele gera o modelo em extra-assets/models/.
+      - name: Gerar o gato Leonardo (se o gerador existir)
+        run: |
+          if [ -f tools/build_leonardo.py ]; then
+            mkdir -p work/extra-assets/models
+            python3 tools/build_leonardo.py work/extra-assets/models
+            echo "gato Leonardo gerado em work/extra-assets/models/"
+          else
+            echo "tools/build_leonardo.py ainda não existe; pulando o gato."
+          fi
+
+      # Gancho do Construtor 2 (tolerante à ausência): overlay-extra/ é
+      # copiado para work/overlay-extra e o package.sh o aplica sobre o
+      # stage de dados (depois do extra-assets, antes de empacotar).
+      - name: Preparar overlay-extra (se existir)
+        run: |
+          if [ -d overlay-extra ]; then
+            mkdir -p work/overlay-extra
+            cp -r overlay-extra/. work/overlay-extra/
+            echo "overlay-extra preparado em work/overlay-extra/"
+          else
+            echo "overlay-extra/ ainda não existe; nada a copiar."
+          fi
+
+      # package.sh copia data/ + assets + extra-assets + overlay-extra,
+      # roda o trim_assets.py (poda obrigatória + Copa da Família, com
+      # asserts de conteúdo) e gera work/web.
+      - name: Empacotar o site (com poda)
+        run: >
+          docker run --rm -v "$PWD/upstream:/src" -v "$PWD/work:/work"
+          stk-wasm:toolchain sh wasm/package.sh
+
+      - name: Conferir o pacote e o teto de tamanho
+        run: |
+          for f in index.html application.mjs supertuxkart.js \
+                   supertuxkart.wasm stk-data.js stk-data.data; do
+            test -f "work/web/$f" || { echo "ERRO: falta work/web/$f"; exit 1; }
+          done
+          if find work/web -name 'previa-*.png' | grep -q .; then
+            echo "ERRO: prévia dentro do pacote final"
+            exit 1
+          fi
+          total_gzip=0
+          {
+            echo "## Família Kart — tamanhos do site"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r -d '' f; do
+            raw=$(stat -c%s "$f")
+            gz=$(gzip -c "$f" | wc -c)
+            total_gzip=$((total_gzip + gz))
+            printf "%s  bruto=%s  gzip=%s\n" "$f" "$raw" "$gz" \
+              >> "$GITHUB_STEP_SUMMARY"
+          done < <(find work/web -type f -print0 | sort -z)
+          budget=$((SIZE_BUDGET_MIB * 1024 * 1024))
+          echo "TOTAL gzip=$total_gzip bytes (teto: $SIZE_BUDGET_MIB MiB = $budget bytes)" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          ls -la work/web
+          if [ "$total_gzip" -gt "$budget" ]; then
+            echo "ERRO: pacote passou do teto de $SIZE_BUDGET_MIB MiB (gzip)."
+            echo "Pode o conteúdo ou suba o teto de propósito no workflow_dispatch."
+            exit 1
+          fi
+          echo "OK: pacote dentro do teto de $SIZE_BUDGET_MIB MiB (gzip)."
+
+      - name: Enviar o site como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: familia-kart-web
+          path: work/web/
+          retention-days: 14

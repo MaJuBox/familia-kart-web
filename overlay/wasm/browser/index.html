@@ -5,42 +5,284 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The engine files sit next to this page (wasm/package.sh output). -->
 <meta name="engine-base" content="./">
-<title>Família Kart</title>
+<meta name="description" content="Família Kart: jogo de kart da família para abrir pelo link e jogar no navegador, sem baixar nem instalar nada.">
+<meta name="theme-color" content="#2B1055">
+<title>Família Kart 🏁</title>
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; background: #111; color: #eee; font: 14px/1.5 system-ui, sans-serif; }
-  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
-  .play-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 0; }
-  button { font: inherit; padding: 8px 14px; cursor: pointer; }
-  button:disabled { cursor: default; opacity: .4; }
-  #status { color: #aaa; margin-left: auto; }
-  #game-surface { position: relative; background: #000; }
-  #canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
-  #game-surface:fullscreen { display: flex; align-items: center; justify-content: center; }
+  :root {
+    color-scheme: dark;
+    --fundo: #2B1055;
+    --roxo: #4b1d8f;
+    --lilas: #c39bff;
+    --rosa: #ff6fae;
+    --rosa-claro: #ffb3d1;
+    --dourado: #ffc94d;
+    --texto: #fff7ff;
+    --texto-suave: #e3d4ff;
+    --cartao: rgba(255, 255, 255, .09);
+    --borda: rgba(255, 255, 255, .18);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--texto);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(900px 480px at 15% -5%, rgba(255,111,174,.45), transparent 60%),
+      radial-gradient(900px 520px at 90% 0%, rgba(140,82,255,.55), transparent 60%),
+      linear-gradient(180deg, #3a1470 0%, var(--fundo) 45%, #1c0a3d 100%);
+    min-height: 100vh;
+  }
+  main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; }
+  a { color: var(--rosa-claro); }
+
+  /* ---------- topo / logo em CSS puro ---------- */
+  header { text-align: center; padding: 14px 0 6px; }
+  .logo {
+    margin: 0; font-weight: 900; letter-spacing: .5px; line-height: 1.02;
+    font-size: clamp(44px, 9vw, 84px);
+    text-shadow: 0 4px 0 rgba(43,16,85,.9), 0 10px 28px rgba(0,0,0,.45);
+  }
+  .logo .familia {
+    background: linear-gradient(92deg, #ffd166, #ff8fab 55%, #ff6fae);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .logo .kart {
+    background: linear-gradient(92deg, #c39bff, #7dd3fc 60%, #8affc1);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .logo .simbolo { font-size: .55em; vertical-align: .35em; }
+  .subtitulo { margin: 8px auto 0; max-width: 620px; color: var(--texto-suave); font-size: clamp(15px, 2.6vw, 19px); }
+  .subtitulo strong { color: #fff; }
+  .bandeira {
+    height: 14px; margin: 18px auto 4px; max-width: 720px; border-radius: 7px;
+    background: repeating-conic-gradient(#fff 0% 25%, #241040 0% 50%) 0 0/28px 28px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.35); opacity: .92;
+  }
+
+  /* ---------- cartões dos pilotos ---------- */
+  .pilotos {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px;
+    margin: 18px 0 6px; padding: 0; list-style: none;
+  }
+  .piloto {
+    background: var(--cartao); border: 1px solid var(--borda); border-radius: 18px;
+    padding: 14px 8px 12px; text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 8px 20px rgba(0,0,0,.25);
+  }
+  .piloto .avatar {
+    width: 58px; height: 58px; margin: 0 auto 8px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; font-weight: 900; color: #2B1055;
+    border: 3px solid rgba(255,255,255,.75);
+    box-shadow: 0 6px 14px rgba(0,0,0,.35);
+  }
+  .piloto .nome { font-weight: 800; font-size: 17px; }
+  .piloto .detalhe { color: var(--texto-suave); font-size: 13px; line-height: 1.35; }
+  .piloto.lunna     .avatar { background: radial-gradient(circle at 32% 28%, #ecd9ff, #b388ff 70%); }
+  .piloto.mayra     .avatar { background: radial-gradient(circle at 32% 28%, #ffe3ee, #ff8fab 65%, #ffc94d 130%); }
+  .piloto.junior    .avatar { background: radial-gradient(circle at 32% 28%, #e2ffd9, #7ed957 70%); }
+  .piloto.thaylanna .avatar { background: radial-gradient(circle at 32% 28%, #f3e8ff, #9d4edd 72%); color: #fff; }
+  .piloto.thaynna   .avatar { background: radial-gradient(circle at 32% 28%, #fff6d9, #ffd6a5 70%); }
+  @media (max-width: 720px) {
+    .pilotos { grid-template-columns: repeat(3, 1fr); }
+    .piloto .avatar { width: 48px; height: 48px; font-size: 25px; }
+  }
+  @media (max-width: 430px) { .pilotos { grid-template-columns: repeat(2, 1fr); } }
+
+  /* ---------- controles da página ---------- */
+  .play-controls {
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    justify-content: center; padding: 18px 0 14px;
+  }
+  button { font: inherit; cursor: pointer; border-radius: 999px; border: 0; }
+  button:disabled { cursor: default; opacity: .45; }
+  #start {
+    font-size: clamp(22px, 4.5vw, 30px); font-weight: 900; color: #fff;
+    padding: 16px 54px; letter-spacing: .4px;
+    background: linear-gradient(180deg, #ff8fab, #f43f8e 55%, #d81b72);
+    box-shadow: 0 6px 0 #8f0f4c, 0 16px 32px rgba(0,0,0,.45), inset 0 2px 0 rgba(255,255,255,.55);
+    transition: transform .08s ease, box-shadow .08s ease, filter .15s ease;
+  }
+  #start:hover:not(:disabled) { filter: brightness(1.07); }
+  #start:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 #8f0f4c, 0 8px 18px rgba(0,0,0,.45); }
+  .botao-menor {
+    padding: 11px 20px; font-weight: 700; color: var(--texto);
+    background: rgba(255,255,255,.13); border: 1px solid var(--borda);
+  }
+  .botao-menor:hover:not(:disabled) { background: rgba(255,255,255,.22); }
+  #status { width: 100%; text-align: center; color: var(--texto-suave); min-height: 1.5em; margin: 0; }
+
+  /* ---------- tela do jogo ---------- */
+  #game-surface {
+    position: relative; border-radius: 20px; overflow: hidden;
+    background: #150833; border: 1px solid var(--borda);
+    box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  }
+  #canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #150833; }
+  #game-surface:fullscreen { display: flex; align-items: center; justify-content: center; border-radius: 0; }
   #game-surface:fullscreen #canvas { width: min(100vw, 177.78vh); height: min(100vh, 56.25vw); }
-  .game-idle, #loading { position: absolute; inset: 0; display: flex; align-items: center;
-    justify-content: center; flex-direction: column; text-align: center; padding: 20px; }
-  .game-idle { pointer-events: none; }
-  #loading { background: #000d; }
+  .game-idle, #loading {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; flex-direction: column; text-align: center; padding: 24px;
+  }
+  .game-idle {
+    pointer-events: none;
+    background:
+      radial-gradient(560px 300px at 50% 18%, rgba(255,111,174,.35), transparent 65%),
+      linear-gradient(180deg, rgba(58,20,112,.88), rgba(28,10,61,.94));
+  }
+  .game-idle .badge {
+    display: inline-block; padding: 5px 16px; border-radius: 999px;
+    background: rgba(255,201,77,.18); border: 1px solid rgba(255,201,77,.65);
+    color: var(--dourado); font-weight: 800; font-size: 14px; letter-spacing: .4px;
+  }
+  .game-idle h2 { margin: 14px 0 6px; font-size: clamp(24px, 5vw, 40px); line-height: 1.15; }
+  .game-idle p { margin: 0 auto; max-width: 560px; color: var(--texto-suave); font-size: clamp(15px, 2.8vw, 18px); }
+  .game-idle .gato { font-size: clamp(34px, 7vw, 54px); margin-top: 14px; line-height: 1; }
+
+  #loading { background: rgba(21,8,51,.92); gap: 14px; }
+  #loading .titulo { font-size: clamp(20px, 4.5vw, 30px); font-weight: 900; }
+  #loading-text { color: var(--texto-suave); max-width: 560px; }
+  .barra {
+    width: min(520px, 86%); height: 26px; border-radius: 999px; overflow: hidden;
+    background: rgba(255,255,255,.14); border: 1px solid var(--borda);
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.45);
+  }
+  #loading-bar-fill {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: repeating-linear-gradient(45deg, #ff8fab 0 16px, #f43f8e 16px 32px);
+    transition: width .35s ease;
+  }
+  #loading-percent { font-size: 26px; font-weight: 900; color: var(--dourado); min-height: 1.2em; }
+  #loading-tip { color: var(--rosa-claro); font-size: 15px; max-width: 520px; min-height: 1.5em; }
+  .girando { font-size: 40px; animation: balanca 1.1s ease-in-out infinite alternate; }
+  @keyframes balanca { from { transform: rotate(-9deg) translateY(0); } to { transform: rotate(9deg) translateY(-6px); } }
+  @media (prefers-reduced-motion: reduce) { .girando { animation: none; } }
+
+  /* ---------- erro amigável ---------- */
+  #error-box {
+    margin: 16px 0 0; padding: 18px 20px; border-radius: 18px; text-align: center;
+    background: rgba(255, 92, 92, .14); border: 1px solid rgba(255, 140, 140, .55);
+  }
+  #error-box .titulo { font-size: 20px; font-weight: 900; margin: 0 0 6px; }
+  #error-box p { margin: 0 auto 14px; max-width: 580px; color: #ffd9d9; }
+  #retry {
+    padding: 12px 34px; font-size: 18px; font-weight: 900; color: #fff;
+    background: linear-gradient(180deg, #ff8fab, #d81b72);
+    box-shadow: 0 4px 0 #8f0f4c, 0 10px 22px rgba(0,0,0,.4);
+  }
+
+  /* ---------- instruções ---------- */
+  .instrucoes {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px;
+  }
+  @media (max-width: 680px) { .instrucoes { grid-template-columns: 1fr; } }
+  .instrucoes section {
+    background: var(--cartao); border: 1px solid var(--borda);
+    border-radius: 18px; padding: 16px 20px;
+  }
+  .instrucoes section.tv { grid-column: 1 / -1; }
+  .instrucoes h3 { margin: 0 0 10px; font-size: 19px; }
+  .instrucoes ul { margin: 0; padding: 0; list-style: none; }
+  .instrucoes li { padding: 4px 0; color: var(--texto-suave); }
+  .tecla {
+    display: inline-block; min-width: 1.9em; text-align: center; padding: 1px 8px;
+    border-radius: 8px; background: rgba(255,255,255,.16);
+    border: 1px solid var(--borda); border-bottom-width: 3px;
+    color: #fff; font-weight: 800; font-size: .92em;
+  }
+  .dicas { margin: 14px 0 0; text-align: center; color: var(--texto-suave); }
+  footer { margin-top: 26px; text-align: center; color: #cbb8f5; font-size: 14px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Família Kart</h1>
+  <header>
+    <h1 class="logo"><span class="simbolo">⭐</span> <span class="familia">Família</span> <span class="kart">Kart</span> <span class="simbolo">🏁</span></h1>
+    <p class="subtitulo">O jogo de kart da família: <strong>abra o link e jogue</strong> — ninguém precisa baixar nem instalar nada. 💜</p>
+    <div class="bandeira" aria-hidden="true"></div>
+  </header>
+
+  <ul class="pilotos" aria-label="Pilotos da família">
+    <li class="piloto lunna"><div class="avatar" aria-hidden="true">⭐</div><div class="nome">Lunna</div><div class="detalhe">lilás, com estrela</div></li>
+    <li class="piloto mayra"><div class="avatar" aria-hidden="true">💗</div><div class="nome">Mayra</div><div class="detalhe">rosa e dourado, com coração</div></li>
+    <li class="piloto junior"><div class="avatar" aria-hidden="true">🚜</div><div class="nome">Júnior</div><div class="detalhe">no trator de corrida</div></li>
+    <li class="piloto thaylanna"><div class="avatar" aria-hidden="true">👑</div><div class="nome">Thaylanna</div><div class="detalhe">roxa, com coroa</div></li>
+    <li class="piloto thaynna"><div class="avatar" aria-hidden="true">🍼</div><div class="nome">Thaynna</div><div class="detalhe">a baby da família</div></li>
+  </ul>
+
   <div class="play-controls">
-    <button id="start">Jogar</button>
-    <button id="fullscreen" disabled>Tela cheia</button>
-    <button id="close" disabled>Fechar o jogo</button>
-    <span id="status" role="status" aria-live="polite">Versão da família, baseada no SuperTuxKart (código aberto).</span>
+    <button id="start">▶ Jogar</button>
+    <button id="fullscreen" class="botao-menor" disabled>⛶ Tela cheia</button>
+    <button id="close" class="botao-menor" disabled>Fechar o jogo</button>
+    <p id="status" role="status" aria-live="polite">Pronto para correr? Na primeira vez o jogo carrega um pouquinho (use Wi-Fi); depois abre rapidinho. 📶</p>
   </div>
+
   <div id="game-surface">
-    <div class="game-idle"><p>Toque em Jogar. Na primeira vez o jogo carrega os dados (depois abre direto do cache). Use Wi-Fi na primeira vez.</p></div>
-    <div id="loading" hidden><div id="loading-text" role="status" aria-live="polite"></div></div>
-    <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Game canvas"></canvas>
+    <div class="game-idle">
+      <span class="badge">Sem baixar nada 🎉</span>
+      <h2>Toque em Jogar e boa corrida!</h2>
+      <p>Escolha seu piloto da família, acelere e pegue os itens da pista. Se você cair, não se preocupe: o gato Leonardo vem te resgatar. 🐱</p>
+      <div class="gato" aria-hidden="true">🐱🏎️💨</div>
+    </div>
+    <div id="loading" hidden>
+      <div class="girando" aria-hidden="true">🏎️</div>
+      <div class="titulo">Preparando a corrida…</div>
+      <div class="barra" role="progressbar" aria-label="Carregando o jogo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loading-bar">
+        <div id="loading-bar-fill"></div>
+      </div>
+      <div id="loading-percent"></div>
+      <div id="loading-text" role="status" aria-live="polite"></div>
+      <div id="loading-tip"></div>
+    </div>
+    <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Tela do jogo Família Kart"></canvas>
   </div>
-  <p>Setas dirigem, Espaço usa item, N é nitro, V derrapa, Esc pausa.</p>
-<p><small>Família Kart é um projeto da família baseado no <a href="https://supertuxkart.net/">SuperTuxKart</a> (GPLv3), sem afiliação com o projeto original. Código-fonte desta versão: <a href="https://github.com/MaJuBox/familia-kart-web">github.com/MaJuBox/familia-kart-web</a> (GPLv3).</small></p>
+
+  <div id="error-box" hidden>
+    <p class="titulo">Ops! O jogo não conseguiu abrir 😿</p>
+    <p id="error-text"></p>
+    <button id="retry">↻ Tentar de novo</button>
+  </div>
+
+  <div class="instrucoes">
+    <section aria-label="Controles no computador">
+      <h3>💻 No computador</h3>
+      <ul>
+        <li><span class="tecla">↑</span> acelera &nbsp; <span class="tecla">↓</span> freia / ré</li>
+        <li><span class="tecla">←</span> <span class="tecla">→</span> viram o kart</li>
+        <li><span class="tecla">Espaço</span> usa o item</li>
+        <li><span class="tecla">N</span> nitro &nbsp; <span class="tecla">V</span> derrapa nas curvas</li>
+        <li><span class="tecla">Esc</span> pausa o jogo</li>
+      </ul>
+    </section>
+    <section aria-label="Controles no celular">
+      <h3>📱 No celular ou tablet</h3>
+      <ul>
+        <li>Toque em <strong>Jogar</strong> e vire o aparelho deitado 📲</li>
+        <li>Use os <strong>botões na tela</strong> para acelerar, frear e virar</li>
+        <li>Toque no botão do item para usar o que você pegou 🎁</li>
+        <li>Funciona no <strong>Android</strong> com Chrome ou Firefox</li>
+        <li>No iPhone/iPad ainda não roda (limitação do Safari) 🍎</li>
+      </ul>
+    </section>
+    <section class="tv" aria-label="Jogar na TV com controle">
+      <h3>📺 Na TV, com controle 🎮</h3>
+      <ul>
+        <li>TV Android/Google TV: abra este link no <strong>navegador da TV</strong>. Ou ligue o <strong>PC ou notebook na TV por HDMI</strong> e abra o link no PC — esse é o jeito mais garantido 🔌</li>
+        <li>Controle <strong>com fio (USB)</strong> ou <strong>Bluetooth</strong>: conecte <strong>antes</strong> de abrir o link e aperte um botão para o navegador reconhecer o controle 🎮</li>
+        <li>O <strong>analógico</strong> vira o kart e os botões aceleram, freiam, usam o item e o nitro. Quer trocar algum botão? Dá para ver e ajustar em <strong>Opções</strong>, dentro do jogo ⚙️</li>
+        <li>O <strong>teclado continua funcionando</strong> junto com o controle ⌨️</li>
+        <li>Se a TV for fraquinha e o jogo travar nela, use o HDMI do PC, que roda liso 💪</li>
+      </ul>
+    </section>
+  </div>
+
+  <p class="dicas">💡 Dica: segure o nitro para as retas, derrape nas curvas fechadas e fique de olho nas caixinhas de presente da pista!</p>
+
+  <footer>
+    <p><small>Família Kart é um projeto da família baseado no <a href="https://supertuxkart.net/">SuperTuxKart</a> (código aberto, GPLv3), sem afiliação com o projeto original. Código-fonte desta versão: <a href="https://github.com/MaJuBox/familia-kart-web">github.com/MaJuBox/familia-kart-web</a> (GPLv3). Os créditos originais estão mantidos no jogo.</small></p>
+  </footer>
 </main>
 <script type="module" src="application.mjs"></script>
 </body>

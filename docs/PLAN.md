@@ -3,6 +3,21 @@
 Data: 2026-12-12. Sem push, sem contas criadas. Fase 2 (GitHub/hospedagem)
 só com aprovação da Mayra.
 
+> **Atualização 2026-12-12 (correções pós-auditoria):** a fonte única
+> das modificações é `repo/` (overlay/, patches/, tools/, workflow);
+> arquivos soltos fora de `repo/` são rascunho da fase 1. O commit
+> fixado do port é `a06981243a62ea1f134b14741a5b3aa7e83b9e78` (HEAD
+> do MatiusRock1/stkwebassembly, contém `wasm/`) — o
+> `35647512…` era o `BASE_COMMIT.txt` (base do stk-code, sem o port)
+> e foi corrigido, com trava no workflow. Menu/modos quebrados
+> (história, online, addons, tutorial, batalha, futebol, ghost)
+> escondidos via `patches/menu_cleanup.py`; poda obrigatória com
+> asserts e sem challenges de desbloqueio (nada trancado); teto de
+> tamanho no CI (70 MiB gzip provisório); ganchos prontos para o
+> gato Leonardo (`tools/build_leonardo.py` → `extra-assets/models/`
+> e `overlay-extra/` → stage de dados). Onde o texto abaixo
+> contradisser esta nota, vale esta nota.
+
 ## Requisitos da Mayra
 1. Abrir o link e jogar — ninguém baixa/instala nada manualmente.
    Carregamento inicial mínimo é prioridade máxima.
@@ -98,15 +113,19 @@ SuperTuxKart mantidos; assets CC-BY-SA com licenses.txt de cada pasta;
 jurídico.)
 
 ## Próximos passos (fase 2, com aprovação)
-1. Fork público MatiusRock1/stkwebassembly na MaJuBox + subir
-   renomeação, extra-assets, trim_assets.py, build-web.yml.
-2. Confirmar URL/sha256 do stk-assets-lq.zip e fixar em assets.json.
-3. Primeiro build no Actions; medir download real da 1ª visita.
-4. Reescrever grandprix/challenges e esconder Story/tutorial/online
-   na GUI (referências a conteúdo cortado).
+1. ~~Fork do port~~ — substituído: repositório próprio só com as
+   modificações (`repo/`), clonando o port no commit fixado no CI.
+   Subir `repo/` para a MaJuBox quando a Mayra aprovar.
+2. ~~Confirmar URL/sha256 do stk-assets-lq.zip~~ — feito, fixado em
+   `overlay/wasm/assets.json`.
+3. Primeiro build no Actions; medir download real da 1ª visita e
+   ajustar o teto de tamanho (hoje 70 MiB gzip provisório).
+4. ~~Reescrever grandprix/challenges e esconder Story/tutorial/
+   online~~ — feito localmente (trim_assets.py + menu_cleanup.py);
+   falta confirmar no jogo compilado.
 5. Decidir hospedagem (Cloudflare x GitHub Pages) e publicar link.
 6. Modelos image-to-3D dos 5 pilotos (+ gato), prévia e aprovação.
    Piloto e kart gerados separados, âncora de assento padronizada.
-7. Gato Leonardo (S, só asset) e seleção piloto→kart via
-   pré-composição 5×5 + UI 2 fases (S-M). Remover karts oficiais do
-   staging no package.sh (overlay não apaga arquivos do zip).
+7. Gato Leonardo (S, só asset; ganchos no CI prontos) e seleção
+   piloto→kart via pré-composição 5×5 + UI 2 fases (S-M). Karts
+   oficiais fora da lista já são removidos pela poda no stage.

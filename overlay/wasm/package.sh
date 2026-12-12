@@ -13,6 +13,12 @@
 #   supertuxkart.js, supertuxkart.wasm   the engine (from build-wasm/)
 #   stk-data.js, stk-data.data           data/ + assets mounted at /stk/data
 #   index.html, application.mjs          a standalone player (wasm/browser/)
+#
+# Família Kart: depois do extra-assets (Lunna, gato Leonardo), o
+# overlay-extra/ do repositório (se o workflow o preparou em
+# $WORK/overlay-extra) é copiado sobre o stage, e a poda
+# (trim_assets.py) é OBRIGATÓRIA: sem ela o pacote volta a ter
+# centenas de MiB e o carregamento inicial quebra a promessa do jogo.
 set -eu
 
 WORK=${WORK:-/work}
@@ -26,8 +32,18 @@ cp -r /src/data "$STAGE/data"
 python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
     "$ASSETS_ZIP" "$STAGE/data"
 EXTRA_ASSETS=${EXTRA_ASSETS:-$WORK/extra-assets}
-if [ -d "$EXTRA_ASSETS" ]; then
-    cp -r "$EXTRA_ASSETS"/. "$STAGE/data/"
+if [ ! -d "$EXTRA_ASSETS/karts/lunna" ]; then
+    echo "ERRO: $EXTRA_ASSETS/karts/lunna ausente." >&2
+    echo "Gere a Lunna antes (tools/build_lunna.py) — sem ela não há pacote." >&2
+    exit 1
+fi
+cp -r "$EXTRA_ASSETS"/. "$STAGE/data/"
+# Gancho do Construtor 2 (tolerante à ausência): overlay-extra/ entra
+# por cima do stage de dados, antes da poda e do empacotamento.
+OVERLAY_EXTRA=${OVERLAY_EXTRA:-$WORK/overlay-extra}
+if [ -d "$OVERLAY_EXTRA" ]; then
+    echo "aplicando overlay-extra de $OVERLAY_EXTRA"
+    cp -r "$OVERLAY_EXTRA"/. "$STAGE/data/"
 fi
 # Desktop-only files the game never reads in the browser.
 rm -rf "$STAGE/data/supertuxkart.icns" "$STAGE/data/supertuxkart_"*.png \
@@ -37,8 +53,33 @@ rm -rf "$STAGE/data/supertuxkart.icns" "$STAGE/data/supertuxkart_"*.png \
 # Família Kart: trim tracks/karts/music/translations and rewrite the
 # grand prix + challenges to only reference kept content, so the first
 # download stays small (~45 MiB target). See trim_assets.py.
-if [ -f /src/trim_assets.py ]; then
-    python3 /src/trim_assets.py "$STAGE/data"
+# Poda obrigatória: falhar alto em vez de empacotar tudo em silêncio.
+if [ ! -f /src/trim_assets.py ]; then
+    echo "ERRO: /src/trim_assets.py ausente; poda é obrigatória." >&2
+    echo "Confira se o overlay (overlay/. -> upstream/) foi aplicado." >&2
+    exit 1
+fi
+python3 /src/trim_assets.py "$STAGE/data"
+
+# Asserts de conteúdo pós-poda (o trim_assets.py já confere os dele;
+# estes são a trava final antes do file_packager).
+for track in snowtuxpeak sandtrack hacienda scotland lighthouse; do
+    test -d "$STAGE/data/tracks/$track" || {
+        echo "ERRO: pista mantida ausente no stage: $track" >&2; exit 1; }
+done
+test -f "$STAGE/data/karts/lunna/kart.xml" || {
+    echo "ERRO: karts/lunna/kart.xml ausente no stage" >&2; exit 1; }
+test -f "$STAGE/data/grandprix/1_familia.grandprix" || {
+    echo "ERRO: Copa da Família ausente no stage" >&2; exit 1; }
+test ! -e "$STAGE/data/replay" || {
+    echo "ERRO: replay/ sobrou no stage" >&2; exit 1; }
+if find "$STAGE/data" -name 'previa-*.png' | grep -q .; then
+    echo "ERRO: prévia (previa-*.png) dentro do stage" >&2
+    exit 1
+fi
+if ls "$STAGE/data/challenges"/unlock_*.challenge >/dev/null 2>&1; then
+    echo "ERRO: challenge de desbloqueio sobrou no stage" >&2
+    exit 1
 fi
 
 # --use-preload-cache keeps the package in IndexedDB, so later starts skip

@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Build Lunna custom kart for SuperTuxKart (v2 visual pass).
 
-Uso: python3 tools/build_lunna.py <pasta-de-saida>  (requer Pillow)
+Uso: python3 tools/build_lunna.py <pasta-de-saida> [--no-preview]
+     [--preview-dir <pasta>]  (requer Pillow + NumPy)
 Gerado em tempo de build no CI: nenhum binário (.spm/.png) vai para o git.
+--no-preview (CI): não gera as prévias previa-*.png. Sem a flag, as
+prévias vão para --preview-dir ou para a pasta atual — nunca para
+dentro/junto da pasta do kart, senão vazam para o pacote do jogo.
 Modelo de TESTE de encaixe; o modelo final da Lunna virá de image-to-3D
 aprovado pela Mayra.
 
@@ -22,7 +26,15 @@ import math, os, random, struct, zipfile
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 import sys
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+_args = sys.argv[1:]
+NO_PREVIEW = '--no-preview' in _args
+_args = [a for a in _args if a != '--no-preview']
+PREVIEW_DIR = os.getcwd()
+if '--preview-dir' in _args:
+    _i = _args.index('--preview-dir')
+    PREVIEW_DIR = os.path.abspath(_args[_i + 1])
+    del _args[_i:_i + 2]
+OUT = _args[0] if _args else os.path.join(
     os.path.dirname(os.path.abspath(__file__)), 'lunna')
 ROOT = os.path.dirname(os.path.abspath(OUT))
 
@@ -794,17 +806,26 @@ def make_atlas(path):
                         radius=42, fill=(252,252,255),
                         outline=PALETTE['purple_deep'], width=16)
     font = None
-    for fp in ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
-               '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'):
+    font_paths = ('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+                  '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+                  '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf',
+                  '/usr/share/fonts/truetype/freefont/FreeSansBold.ttf')
+    for fp in font_paths:
         if os.path.exists(fp):
             font = ImageFont.truetype(fp, 124); break
+    if font is None:
+        # Placa sem texto em silêncio é pior que build quebrado:
+        # falha alto para instalarem a fonte (CI: fonts-dejavu-core).
+        raise SystemExit(
+            'ERRO: nenhuma fonte Bold encontrada para a placa LUNNA; '
+            'instale fonts-dejavu-core (procurado em: '
+            + ', '.join(font_paths) + ')')
     text = '★ LUNNA ★'
-    if font:
-        bbox = d.textbbox((0, 0), text, font=font)
-        tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
-        d.text(((PLATE[0]+PLATE[2]-tw)/2 - bbox[0],
-                (PLATE[1]+PLATE[3]-th)/2 - bbox[1]),
-               text, font=font, fill=PALETTE['purple_deep'])
+    bbox = d.textbbox((0, 0), text, font=font)
+    tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
+    d.text(((PLATE[0]+PLATE[2]-tw)/2 - bbox[0],
+            (PLATE[1]+PLATE[3]-th)/2 - bbox[1]),
+           text, font=font, fill=PALETTE['purple_deep'])
     # hood outline star / filled star
     d.rectangle([STAR[0], STAR[1], STAR[2]-1, STAR[3]-1], fill=PALETTE['lilac_light'])
     pts = star_polygon((STAR[0]+STAR[2])/2, (STAR[1]+STAR[3])/2, 218, 98)
@@ -937,7 +958,8 @@ def render(meshes, atlas_img, path, size=900, azimuth=35, elevation=18,
         sub_z[hit] = d[hit]
     out = Image.fromarray(np.clip(img, 0, 255).astype('uint8'))
     out = out.resize((size, size), Image.LANCZOS)
-    out.save(path)
+    if path:
+        out.save(path)
     return out
 
 KART_XML = '''<?xml version="1.0" encoding="utf-8"?>
@@ -950,7 +972,7 @@ KART_XML = '''<?xml version="1.0" encoding="utf-8"?>
       minimap-icon-file = "lunna_map_icon.png"
       shadow-file       = "lunna_shadow.png"
       type              = "medium"
-      groups            = "Add-Ons"
+      groups            = "standard"
       rgb               = "0.69 0.45 0.95" >
   <sounds engine="small">
     <skid name="default"/>
@@ -993,7 +1015,7 @@ COMO INSTALAR
 4. Copie a pasta "lunna" inteira (a que veio neste ZIP) para
    dentro dessa pasta karts.
 5. Abra o SuperTuxKart de novo, entre em uma corrida e, na tela
-   de escolha do piloto, procure a Lunna (grupo Add-Ons).
+   de escolha do piloto, procure a Lunna (grupo Standard/Todos).
 
 SE NAO APARECER
 - Confira se ficou assim: ...\\addons\\karts\\lunna\\kart.xml
@@ -1024,13 +1046,21 @@ def main():
     meshes = [(kart, (0, 0, 0)),
               (wheel_f, (0.47, 0.44, 0.21)), (wheel_f, (-0.47, 0.44, 0.21)),
               (wheel_r, (0.49, -0.43, 0.255)), (wheel_r, (-0.49, -0.43, 0.255))]
-    render(meshes, atlas, os.path.join(ROOT, 'previa-lunna2-frente.png'),
-           azimuth=32, elevation=16)
-    render(meshes, atlas, os.path.join(ROOT, 'previa-lunna2-tras.png'),
-           azimuth=212, elevation=16)
-    render(meshes, atlas, os.path.join(ROOT, 'previa-lunna2-lado.png'),
-           azimuth=90, elevation=9)
-    icon = render(meshes, atlas, os.path.join(ROOT, 'previa-lunna2-icone.png'),
+    if not NO_PREVIEW:
+        os.makedirs(PREVIEW_DIR, exist_ok=True)
+        render(meshes, atlas,
+               os.path.join(PREVIEW_DIR, 'previa-lunna2-frente.png'),
+               azimuth=32, elevation=16)
+        render(meshes, atlas,
+               os.path.join(PREVIEW_DIR, 'previa-lunna2-tras.png'),
+               azimuth=212, elevation=16)
+        render(meshes, atlas,
+               os.path.join(PREVIEW_DIR, 'previa-lunna2-lado.png'),
+               azimuth=90, elevation=9)
+        print('prévias em', PREVIEW_DIR)
+    # Ícone renderizado só em memória: nenhum previa-*.png sobra
+    # junto da pasta do kart (vazaria para o pacote via extra-assets).
+    icon = render(meshes, atlas, None,
                   size=512, azimuth=24, elevation=13,
                   bg_top=(96, 58, 140), bg_bot=(52, 30, 84))
     icon.resize((128, 128), Image.LANCZOS).save(os.path.join(OUT, 'lunna_icon.png'))

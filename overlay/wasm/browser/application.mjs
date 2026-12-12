@@ -5,6 +5,13 @@ const canvas = document.querySelector('#canvas');
 const status = document.querySelector('#status');
 const loading = document.querySelector('#loading');
 const loadingText = document.querySelector('#loading-text');
+const loadingBar = document.querySelector('#loading-bar');
+const loadingBarFill = document.querySelector('#loading-bar-fill');
+const loadingPercent = document.querySelector('#loading-percent');
+const loadingTip = document.querySelector('#loading-tip');
+const errorBox = document.querySelector('#error-box');
+const errorText = document.querySelector('#error-text');
+const retryButton = document.querySelector('#retry');
 const surface = document.querySelector('#game-surface');
 const startButton = document.querySelector('#start');
 const fullscreenButton = document.querySelector('#fullscreen');
@@ -58,24 +65,71 @@ function record(line) {
   else console.debug(line);
 }
 
-function showLoading(message) { loading.hidden = false; loadingText.textContent = message; }
+// Dicas fofas enquanto carrega (só texto, nada pesado).
+const TIPS = [
+  '💡 Dica: segure o nitro para as retas!',
+  '🐱 Se você cair da pista, o gato Leonardo vem te resgatar.',
+  '🎁 Passe nas caixinhas de presente para pegar itens.',
+  '🏁 Derrape nas curvas fechadas para não perder velocidade.',
+  '⭐ A Lunna corre de lilás, com estrela. E você, vai com quem?',
+  '📶 Na primeira vez demora um pouquinho; depois abre rapidinho.',
+];
+let tipTimer = null;
+function showLoading(message) {
+  loading.hidden = false;
+  loadingText.textContent = message;
+  if (!tipTimer && loadingTip) {
+    let tip = 0;
+    loadingTip.textContent = TIPS[0];
+    tipTimer = setInterval(() => {
+      tip = (tip + 1) % TIPS.length;
+      loadingTip.textContent = TIPS[tip];
+    }, 4000);
+  }
+}
+function hideLoading() {
+  loading.hidden = true;
+  if (tipTimer) { clearInterval(tipTimer); tipTimer = null; }
+}
+function showProgress(loadedBytes, totalBytes) {
+  if (!totalBytes) return;
+  const percent = Math.min(100, Math.round(loadedBytes / totalBytes * 100));
+  if (loadingBarFill) loadingBarFill.style.width = `${percent}%`;
+  if (loadingBar) loadingBar.setAttribute('aria-valuenow', String(percent));
+  if (loadingPercent) loadingPercent.textContent = `${percent}%`;
+  const loaded = (loadedBytes / 1048576).toFixed(0);
+  const total = (totalBytes / 1048576).toFixed(0);
+  showLoading(`Carregando o jogo: ${loaded} de ${total} MB. Só demora assim na primeira vez — depois fica guardado no aparelho. 💜`);
+}
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = src;
     script.onload = resolve;
-    script.onerror = () => reject(new Error(`Não consegui carregar ${src}.`));
+    script.onerror = () => reject(new Error('não consegui baixar uma parte do jogo')); 
     document.body.append(script);
   });
 }
 
 function fail(message) {
-  loading.hidden = true;
-  status.textContent = `Erro no jogo: ${message}. Recarregue a página para tentar de novo.`;
+  hideLoading();
+  // Mensagem de gente, sem jargão: o detalhe técnico fica só no console.
+  record(`[error] Família Kart não abriu: ${message}`);
+  status.textContent = 'Ops! O jogo não conseguiu abrir. 😿';
+  if (errorBox && errorText) {
+    errorText.textContent =
+      'Pode ser a internet que caiu no meio do carregamento, ou o navegador ' +
+      'que não conseguiu preparar o jogo. Confira a conexão (Wi-Fi ajuda!) e ' +
+      'toque em Tentar de novo. Se continuar, abra a página no Chrome ou no Firefox.';
+    errorBox.hidden = false;
+  }
+  const idle = surface.querySelector('.game-idle');
+  if (idle) idle.hidden = false;
   window.applicationResult = { error: message };
   fullscreenButton.disabled = true;
 }
+retryButton?.addEventListener('click', () => location.reload());
 
 // Writes the config directory back to IndexedDB, one sync at a time.
 let syncing = false;
@@ -106,17 +160,20 @@ if (/Apple/.test(navigator.vendor)) {
   const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   const [title, text] = appleMobile
-    ? ['Ainda não funciona no iPhone ou iPad.',
-       'No iPhone e no iPad todos os navegadores usam o motor do Safari, que ainda não roda o jogo. Abra esta página num computador ou num celular Android com Chrome ou Firefox.']
-    : ['Abra no Chrome ou no Firefox.',
-       'O jogo ainda não roda no Safari. Abra esta página no Chrome ou no Firefox.'];
+    ? ['Ainda não funciona no iPhone ou iPad 🍎',
+       'No iPhone e no iPad todos os navegadores usam o motor do Safari, que ainda não consegue rodar o jogo. Abra esta página num computador ou num celular Android com Chrome ou Firefox — aí é só tocar em Jogar! 💜']
+    : ['Abra no Chrome ou no Firefox 🌐',
+       'O jogo ainda não roda no Safari. Abra esta mesma página no Chrome ou no Firefox e toque em Jogar! 💜'];
   const idle = surface.querySelector('.game-idle');
   const badge = idle?.querySelector('.badge');
   const heading = idle?.querySelector('h2');
   const paragraph = idle?.querySelector('p');
-  if (badge) badge.textContent = 'Chrome or Firefox';
+  if (badge) badge.textContent = 'Use Chrome ou Firefox 💜';
   if (heading) heading.textContent = title;
   if (paragraph) paragraph.textContent = text;
+  status.textContent = appleMobile
+    ? 'Neste aparelho o jogo ainda não abre. Tente num computador ou Android. 💜'
+    : 'Abra esta página no Chrome ou no Firefox para jogar. 💜';
   startButton.disabled = true;
 }
 canvas.addEventListener('pointerdown', () => canvas.focus());
@@ -129,9 +186,13 @@ startButton.addEventListener('click', async () => {
     surface.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
   }
   surface.querySelector('.game-idle').hidden = true;
+  if (errorBox) errorBox.hidden = true;
+  status.textContent = 'Carregando… já já a corrida começa! 🏁';
   showLoading('Preparando o Família Kart…');
   if (!window.crossOriginIsolated) {
-    fail('a página não tem os cabeçalhos COOP/COEP que o jogo precisa');
+    // Sem jargão para a família; o motivo técnico vai para o console.
+    record('[error] Página sem isolamento de origem (COOP/COEP): o motor não pode usar threads.');
+    fail('esta página foi aberta de um jeito que o navegador não deixa o jogo funcionar');
     return;
   }
   const module = window.Module = {
@@ -148,8 +209,7 @@ startButton.addEventListener('click', async () => {
     setStatus: text => {
       const progress = /\((\d+)\/(\d+)\)/.exec(text);
       if (progress) {
-        const [loaded, total] = [Number(progress[1]), Number(progress[2])].map(bytes => (bytes / 1048576).toFixed(0));
-        showLoading(`Carregando os dados do jogo: ${loaded} / ${total} MiB. Só na primeira vez.`);
+        showProgress(Number(progress[1]), Number(progress[2]));
       } else if (text) {
         record(text);
       }
@@ -171,8 +231,10 @@ startButton.addEventListener('click', async () => {
       });
     }],
     onRuntimeInitialized: () => {
-      loading.hidden = true;
-      status.textContent = 'Família Kart rodando. Boa corrida!';
+      if (loadingBarFill) loadingBarFill.style.width = '100%';
+      if (loadingPercent) loadingPercent.textContent = '100%';
+      hideLoading();
+      status.textContent = 'Família Kart rodando. Boa corrida! 🏁💜';
       fullscreenButton.disabled = false;
       closeButton.disabled = false;
       canvas.focus();

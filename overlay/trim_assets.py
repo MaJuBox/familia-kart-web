@@ -31,7 +31,7 @@ KEEP_TRACKS = ["snowtuxpeak", "sandtrack", "hacienda", "scotland", "lighthouse"]
 FAMILY_KARTS = ["lunna", "mayra", "junior", "thaylanna", "thaynna"]
 # Combos piloto×kart pré-compostos (tools/build_combos.py): a seleção
 # em 2 fases filtra por grupo piloto-<id> (docs/SELECAO-PILOTO-CARRO.md).
-FAMILY_COMBOS = [f"{p}_{k}" for p in FAMILY_KARTS for k in FAMILY_KARTS]
+FAMILY_COMBOS = [f"{p}_{k}" for p in FAMILY_KARTS for k in FAMILY_KARTS if p != k]  # proprio carro = pasta <piloto>
 CLASSIC_KARTS = ["tux", "suzanne", "puffy", "amanda"]  # AI baratos
 KEEP_KARTS = set(FAMILY_KARTS + FAMILY_COMBOS + CLASSIC_KARTS)
 # Músicas mantidas, lista explícita (conferida no stk_config.xml local
@@ -228,14 +228,14 @@ def verify(data):
         if extra:
             errors.append(f"karts não podados sobraram: {extra}")
         # Combo parcial é pior que combo nenhum: a fase 2 da seleção
-        # mostraria buraco. Ou os 25, ou nenhum (build antigo).
+        # mostraria buraco. Ou os 20 combos + 5 próprios, ou nenhum.
         presentes = [c for c in FAMILY_COMBOS
                      if os.path.isfile(os.path.join(
                          karts_dir, c, "kart.xml"))]
         if presentes and len(presentes) != len(FAMILY_COMBOS):
             faltando = [c for c in FAMILY_COMBOS if c not in presentes]
             errors.append(f"combos piloto×kart incompletos: "
-                          f"{len(presentes)}/25, faltam {faltando}")
+                          f"{len(presentes)}/20, faltam {faltando}")
     gp = os.path.join(data, "grandprix", GP_ID + ".grandprix")
     if not os.path.isfile(gp):
         errors.append(f"Copa da Família ausente: grandprix/{GP_ID}.grandprix")

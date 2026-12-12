@@ -406,6 +406,21 @@ startButton.addEventListener('click', async () => {
     // o marcador que o watchdog exige como prova de que abriu.
     arguments: ['--screensize=1280x720', '--windowed', '--log=nocolor',
       '--debug=gui',
+      // Seleção piloto -> carro da página (index.html): combo
+      // pré-selecionado na tela de karts do jogo (--kart do motor).
+      ...(() => {
+        const ids = ['lunna', 'mayra', 'junior', 'thaylanna', 'thaynna'];
+        let piloto = 'lunna', carro = 'lunna';
+        try {
+          piloto = localStorage.getItem('fk-piloto') || piloto;
+          carro = localStorage.getItem('fk-carro') || piloto;
+        } catch (e) { /* sem localStorage: padrão Lunna */ }
+        if (!ids.includes(piloto)) piloto = 'lunna';
+        if (!ids.includes(carro)) carro = piloto;
+        const combo = piloto === carro ? piloto : `${piloto}_${carro}`;
+        record(`Piloto escolhido: ${combo}`);
+        return [`--kart=${combo}`];
+      })(),
       ...(online ? ['--connect-now=10.0.0.1:2759'] : []),
       ...(devParam('args') || '').split(' ').filter(Boolean)],
     websocket: netURL ? { url: 'ws://', subprotocol: 'binary' } : {},

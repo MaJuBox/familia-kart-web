@@ -250,7 +250,7 @@ def preparar(folhas, em_pe):
 
 
 # ------------------------------------------------------------ geometria
-def cell_uv(meta, name, mirror=False):
+def cell_uv(meta, name, mirror=False, flip_v=False):
     cells = PILOT_CELLS if len(meta['aspect']) > 4 else KART_CELLS
     i = cells.index(name)
     cols = meta['cols']
@@ -261,6 +261,19 @@ def cell_uv(meta, name, mirror=False):
     v0 = 1 - (i // cols + 1) / rows
     if mirror:
         u0, u1 = u1, u0
+    if flip_v:
+        # Build #14 (publicado): os pilotos-imagem apareceram DE
+        # CABEÇA PARA BAIXO no jogo (seleção e corrida, todos os
+        # pilotos), com kart/HUD corretos. Atlas, geometria e a
+        # convenção acima são os mesmos do kart (que renderiza
+        # certo) e do build_lunna.py procedural (placa legível) —
+        # ou seja, na prática a textura do piloto chega invertida
+        # no motor. Correção empírica e cirúrgica: espelhar o V na
+        # textura inteira (v' = 1-v) SÓ nos planos do piloto
+        # (pilot_mesh), sem tocar no kart. Espelhar só dentro da
+        # célula trocaria a célula amostrada (provado no render
+        # local a partir do SPM). Se um dia o motor mudar, é aqui.
+        v0, v1 = 1 - v0, 1 - v1
     return (u0, v0, u1, v1)
 
 
@@ -299,7 +312,8 @@ def pilot_mesh(pid, meta):
     for ang, cp, cn, f in specs:
         w = h * asp[cp] * f
         plane(m, (0, 0.05), ang, w, zb, zb + h, tex,
-              cell_uv(meta, cp), cell_uv(meta, cn))
+              cell_uv(meta, cp, flip_v=True),
+              cell_uv(meta, cn, flip_v=True))
     return m
 
 
@@ -521,6 +535,26 @@ def self_test():
         with open(os.path.join(tmp, combo, 'materials.xml')) as fh:
             mat_xml = fh.read()
         assert '<material name="solido-thaylanna.png"/>' in mat_xml
+        # regressão build #14: piloto de cabeça para baixo no jogo.
+        # O V do piloto é invertido dentro da célula (vértice de
+        # baixo com v MAIOR que o de cima); o do kart NÃO muda.
+        full = spm.read_spm(os.path.join(tmp, combo, combo + '.spm'),
+                            full=True)['mesh']
+        for tex_prefix, invertido in (('piloto-', True),
+                                      ('kart-', False)):
+            vs_baixo, vs_cima = [], []
+            for t in full.tris:
+                if not t[9].startswith(tex_prefix):
+                    continue
+                zs = [p[2] for p in t[0:3]]
+                for z, uv in zip(zs, t[6:9]):
+                    (vs_baixo if z == min(zs) else vs_cima).append(uv[1])
+            if invertido:
+                assert sum(vs_baixo) / len(vs_baixo) > \
+                    sum(vs_cima) / len(vs_cima), tex_prefix
+            else:
+                assert sum(vs_baixo) / len(vs_baixo) < \
+                    sum(vs_cima) / len(vs_cima), tex_prefix
         # roda usa a textura sólida, não o atlas com alphatest
         winfo = spm.read_spm(os.path.join(tmp, combo,
                                           'wheel-front-right.spm'))

@@ -133,11 +133,22 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq fonts-dejavu-core
 
-      - name: Gerar a Lunna de teste (sem binários no git, sem prévias no pacote)
+      # Pilotos/carros-imagem (planos cruzados com as vistas das
+      # folhas da Mayra; docs/PILOTOS-IMAGEM.md). Atlas em
+      # assets-src/*.png.b64 (texto, sem binário no git). Gera os 5
+      # pilotos no próprio carro + 20 combos piloto x carro.
+      - name: Gerar pilotos e carros-imagem da família (25 pastas)
         run: |
-          python3 tools/build_lunna.py work/extra-assets/karts/lunna --no-preview
+          python3 tools/build_sprite_karts.py --self-test
+          python3 tools/build_sprite_karts.py --gerar work/extra-assets/karts
           test -f work/extra-assets/karts/lunna/kart.xml
           test -f work/extra-assets/karts/lunna/lunna.spm
+          test -f work/extra-assets/karts/thaylanna/thaylanna.spm
+          count=$(find work/extra-assets/karts -name kart.xml | wc -l)
+          if [ "$count" -ne 25 ]; then
+            echo "ERRO: esperava 25 pastas de kart da família, achei $count"
+            exit 1
+          fi
           if find work/extra-assets -name 'previa-*.png' | grep -q .; then
             echo "ERRO: prévia vazou para extra-assets (iria para o pacote)"
             exit 1

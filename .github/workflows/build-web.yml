@@ -5,24 +5,44 @@
 # assets LQ oficiais (sha256 conferido), gera a Lunna de teste (+ gato
 # Leonardo, se o gerador existir), poda o conteúdo e empacota o site em
 # work/web (artefato "familia-kart-web").
+#
+# TRAVA DE PUBLICAÇÃO: push na main só compila/testa e NÃO publica.
+# Publicar no GitHub Pages exige rodar manualmente (Actions > Run
+# workflow) na branch main com o input publish=true; só então o
+# artefato do Pages é enviado e o job deploy roda:
+# https://majubox.github.io/familia-kart-web/ — sequência completa em
+# docs/PUBLICAR.md. O Pages não permite headers COOP/COEP, então a
+# página usa o coi-serviceworker.js empacotado ao lado do index.html.
 name: Build Família Kart (navegador)
 
 on:
   workflow_dispatch:
     inputs:
+      publish:
+        description: "Publicar no GitHub Pages? Só publica se marcado E rodando na branch main. Desmarcado = só compila/testa."
+        type: boolean
+        required: false
+        default: false
       size_budget_mib:
-        description: "Teto do pacote (MiB, soma gzip de work/web)"
+        description: "Teto do pacote em MiB (inteiro positivo, soma gzip de work/web)"
         required: false
         default: "70"
   push:
     branches: [main]
+    # Push que só mexe em documentação não precisa compilar o jogo.
+    # (Push misto, com código junto, compila normalmente.)
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
 
+# Permissão mínima para o build; o job deploy declara as dele
+# (pages/id-token) separadamente, sem dar escrita ao build.
 permissions:
   contents: read
 
-concurrency:
-  group: build-web-${{ github.ref }}
-  cancel-in-progress: true
+# Sem concurrency global: cancelar a execução inteira poderia derrubar
+# um deploy do Pages já em andamento. Cada job tem a sua (build novo
+# cancela build velho; deploy nunca é cancelado, só enfileira).
 
 env:
   UPSTREAM_REPO: https://github.com/MatiusRock1/stkwebassembly.git
@@ -37,8 +57,38 @@ jobs:
   build:
     runs-on: ubuntu-latest   # público: 4 vCPU / 16 GB RAM / 14 GB disco
     timeout-minutes: 90
+    # Push novo na mesma branch cancela o build anterior ainda rodando
+    # (o resultado dele já nasceu velho). Não afeta um deploy em curso:
+    # se o job anterior já passou do build, este build roda em paralelo
+    # e o deploy dele enfileira atrás do deploy anterior.
+    concurrency:
+      group: build-web-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          # O build não faz push nem usa a credencial do checkout.
+          persist-credentials: false
+
+      # Valida o teto ANTES de compilar qualquer coisa: inteiro
+      # positivo (sem sinal, sem decimal, sem texto). Normaliza zeros
+      # à esquerda (senão a aritmética do bash leria "08" como octal
+      # inválido) e grava o valor limpo para os próximos steps.
+      - name: Validar size_budget_mib (inteiro positivo)
+        run: |
+          case "$SIZE_BUDGET_MIB" in
+            ''|*[!0-9]*)
+              echo "ERRO: size_budget_mib='$SIZE_BUDGET_MIB' não é um inteiro positivo."
+              exit 1
+              ;;
+          esac
+          normalized=$((10#$SIZE_BUDGET_MIB))
+          if [ "$normalized" -le 0 ] || [ "$normalized" -gt 10000 ]; then
+            echo "ERRO: size_budget_mib=$normalized fora do intervalo 1..10000 MiB."
+            exit 1
+          fi
+          echo "SIZE_BUDGET_MIB=$normalized" >> "$GITHUB_ENV"
+          echo "size_budget_mib ok: $normalized MiB"
 
       - name: Clonar o port WebAssembly (commit fixado)
         run: |
@@ -108,6 +158,9 @@ jobs:
       # Gancho do Construtor 2 (tolerante à ausência): overlay-extra/ é
       # copiado para work/overlay-extra e o package.sh o aplica sobre o
       # stage de dados (depois do extra-assets, antes de empacotar).
+      # O logo é gerado aqui (PNG binário não entra no git, igual Lunna/
+      # Leonardo) com a fonte SigmarOne do próprio port clonado, e
+      # sobrescreve qualquer logo que tenha vindo no overlay-extra.
       - name: Preparar overlay-extra + gerar o logo (sem binários no git)
         run: |
           if [ -d overlay-extra ]; then
@@ -132,8 +185,8 @@ jobs:
 
       - name: Conferir o pacote e o teto de tamanho
         run: |
-          for f in index.html application.mjs supertuxkart.js \
-                   supertuxkart.wasm stk-data.js stk-data.data; do
+          for f in index.html application.mjs coi-serviceworker.js \
+                   supertuxkart.js supertuxkart.wasm stk-data.js stk-data.data; do
             test -f "work/web/$f" || { echo "ERRO: falta work/web/$f"; exit 1; }
           done
           if find work/web -name 'previa-*.png' | grep -q .; then
@@ -170,3 +223,47 @@ jobs:
           name: familia-kart-web
           path: work/web/
           retention-days: 14
+
+      # Artefato no formato que o GitHub Pages espera. path é a pasta
+      # cujo CONTEÚDO vira a raiz do site: work/web/index.html é servido
+      # em /familia-kart-web/ (sem aninhar uma pasta web/ dentro).
+      # A página usa só caminhos relativos, então o subpath do project
+      # Pages funciona sem ajuste. Sem configure-pages: nada no build
+      # precisa da URL/base_path resolvidos.
+      # TRAVA: só envia o artefato do Pages em publicação manual
+      # explícita (workflow_dispatch com publish=true) na main.
+      # Push na main nunca chega aqui.
+      - name: Enviar o site como artefato do GitHub Pages
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: work/web
+
+  deploy:
+    # TRAVA: publica só em execução manual (workflow_dispatch) com
+    # publish=true E a partir da main. Push na main só compila/testa;
+    # build de outra branch, ou manual sem publish, não vira site.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Permissões mínimas do deploy-pages; o build continua só com
+    # contents: read. id-token é o OIDC que o deploy-pages troca por
+    # credencial de curta duração da publicação.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    # Deploys do Pages nunca rodam ao mesmo tempo e um deploy em
+    # andamento nunca é cancelado por um push novo: o próximo
+    # enfileira (se vários enfileirarem, só o mais novo publica).
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -130,6 +130,22 @@ function fail(message, userText) {
   fullscreenButton.disabled = true;
 }
 retryButton?.addEventListener('click', () => location.reload());
+// Erro de JavaScript fora do motor (worker, WebGL, memória) não pode
+// virar tela escura silenciosa: mostra a caixa de erro com o detalhe.
+window.addEventListener('error', event => {
+  if (window.applicationResult?.error) return;
+  fail(`erro na página: ${event.message || 'desconhecido'}`,
+    'Aconteceu um erro ao abrir o jogo. Toque em Tentar de novo; se ' +
+    'continuar, mande um print desta tela para a Muse. Detalhe: ' +
+    (event.message || 'erro desconhecido'));
+});
+window.addEventListener('unhandledrejection', event => {
+  if (window.applicationResult?.error) return;
+  fail(`erro na página: ${event.reason}`,
+    'Aconteceu um erro ao abrir o jogo. Toque em Tentar de novo; se ' +
+    'continuar, mande um print desta tela para a Muse. Detalhe: ' +
+    String(event.reason));
+});
 
 // Writes the config directory back to IndexedDB, one sync at a time.
 let syncing = false;
@@ -239,12 +255,45 @@ startButton.addEventListener('click', async () => {
     onRuntimeInitialized: () => {
       if (loadingBarFill) loadingBarFill.style.width = '100%';
       if (loadingPercent) loadingPercent.textContent = '100%';
-      hideLoading();
-      status.textContent = 'Família Kart rodando. Boa corrida! 🏁💜';
+      // NÃO dizer "rodando" ainda: onRuntimeInitialized só prova que o
+      // download terminou e o motor ligou; o main() do jogo ainda vai
+      // carregar fontes/skin/karts e compilar shaders, o que na
+      // primeira vez pode levar 1-2 minutos com o canvas escuro.
+      // Esconder o carregamento aqui deixava a família olhando uma
+      // tela vazia achando que quebrou (relato da Mayra, 2026-12-12).
+      // Só declaramos "rodando" quando o log do motor parar de crescer
+      // (menu alcançado); se passar do limite, mostramos o erro com as
+      // últimas linhas do log na tela, para dar para fotografar.
+      status.textContent = 'Abrindo o jogo… na primeira vez pode levar 1 a 2 minutos 💜';
+      showLoading('Abrindo o jogo… na primeira vez pode levar 1 a 2 minutos. Não feche a página 💜');
       fullscreenButton.disabled = false;
       closeButton.disabled = false;
       canvas.focus();
       setInterval(() => saveConfig(module), 5000);
+      const startedAt = Date.now();
+      let lastLogSize = log.length;
+      let quietSince = Date.now();
+      const watchdog = setInterval(() => {
+        if (log.length !== lastLogSize) {
+          lastLogSize = log.length;
+          quietSince = Date.now();
+        }
+        const elapsed = Date.now() - startedAt;
+        if (elapsed > 15000 && Date.now() - quietSince > 10000) {
+          clearInterval(watchdog);
+          hideLoading();
+          status.textContent = 'Família Kart rodando. Boa corrida! 🏁💜';
+          return;
+        }
+        if (elapsed > 180000) {
+          clearInterval(watchdog);
+          const tail = log.slice(-8).join('\n');
+          fail('o jogo demorou demais para abrir (3 minutos sem chegar ao menu)',
+            'O jogo baixou, mas não conseguiu abrir o menu. Toque em ' +
+            'Tentar de novo; se continuar, mande um print desta tela ' +
+            'para a Muse. Detalhe técnico: ' + tail);
+        }
+      }, 2000);
     },
     onAbort: reason => fail(String(reason)),
   };

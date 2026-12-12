@@ -1,0 +1,12 @@
+{
+  "stk-assets.zip": {
+    "url": "https://github.com/supertuxkart/stk-assets-mobile/releases/download/1.5/stk-assets-lq.zip",
+    "sha256": "a71746082a2fc6e165bbeceb30407b43e42e3d2a345795279a1c2a7cb98724d4",
+    "source": "stk-assets-mobile release 1.5, LOW quality (textures 256px) - Familia Kart: carregamento leve e desempenho"
+  },
+  "extra-assets/textures/stk_noise_simplex.png": {
+    "url": "https://sourceforge.net/p/supertuxkart/code/18627/tree/stk-assets/textures/stk_noise_simplex.png?format=raw",
+    "sha256": "e8ce247d8b27d6d00a82361fa000b3d271d2bdc1fabb0fe6884da57de94099ec",
+    "source": "stk-assets SVN r18627; the speed streaks code (after 1.5) loads it at startup"
+  }
+}

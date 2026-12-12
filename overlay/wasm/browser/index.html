@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The engine files sit next to this page (wasm/package.sh output). -->
+<meta name="engine-base" content="./">
+<title>Família Kart</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #eee; font: 14px/1.5 system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+  .play-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 0; }
+  button { font: inherit; padding: 8px 14px; cursor: pointer; }
+  button:disabled { cursor: default; opacity: .4; }
+  #status { color: #aaa; margin-left: auto; }
+  #game-surface { position: relative; background: #000; }
+  #canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  #game-surface:fullscreen { display: flex; align-items: center; justify-content: center; }
+  #game-surface:fullscreen #canvas { width: min(100vw, 177.78vh); height: min(100vh, 56.25vw); }
+  .game-idle, #loading { position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; flex-direction: column; text-align: center; padding: 20px; }
+  .game-idle { pointer-events: none; }
+  #loading { background: #000d; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Família Kart</h1>
+  <div class="play-controls">
+    <button id="start">Jogar</button>
+    <button id="fullscreen" disabled>Tela cheia</button>
+    <button id="close" disabled>Fechar o jogo</button>
+    <span id="status" role="status" aria-live="polite">Versão da família, baseada no SuperTuxKart (código aberto).</span>
+  </div>
+  <div id="game-surface">
+    <div class="game-idle"><p>Toque em Jogar. Na primeira vez o jogo carrega os dados (depois abre direto do cache). Use Wi-Fi na primeira vez.</p></div>
+    <div id="loading" hidden><div id="loading-text" role="status" aria-live="polite"></div></div>
+    <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Game canvas"></canvas>
+  </div>
+  <p>Setas dirigem, Espaço usa item, N é nitro, V derrapa, Esc pausa.</p>
+<p><small>Família Kart é um projeto da família baseado no <a href="https://supertuxkart.net/">SuperTuxKart</a> (GPLv3), sem afiliação com o projeto original. Código-fonte desta versão: <a href="https://github.com/MaJuBox/familia-kart-web">github.com/MaJuBox/familia-kart-web</a> (GPLv3).</small></p>
+</main>
+<script type="module" src="application.mjs"></script>
+</body>
+</html>

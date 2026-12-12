@@ -181,6 +181,13 @@
   }
   #error-box .titulo { font-size: 20px; font-weight: 900; margin: 0 0 6px; }
   #error-box p { margin: 0 auto 14px; max-width: 580px; color: #ffd9d9; }
+  /* Detalhe técnico do erro: várias linhas (tail do log do motor),
+     legível num print — quebra de linha preservada, alinhado à
+     esquerda e fonte menor que a mensagem principal. */
+  #error-text {
+    white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
+    text-align: left; font-size: 13.5px; line-height: 1.45;
+  }
   #retry {
     padding: 12px 34px; font-size: 18px; font-weight: 900; color: #fff;
     background: linear-gradient(180deg, #ff8fab, #d81b72);

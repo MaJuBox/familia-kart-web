@@ -57,12 +57,180 @@ const CONFIG_DIR = '/home/web_user/.config';
 // harmless, as on the desktop) as warnings, the rest at the Verbose level.
 const log = [];
 window.stkLog = log;
+// Contador monotônico de linhas: log.length satura em 2000 (shift),
+// então ele NÃO serve para saber se o motor ainda está falando.
+let logLineCount = 0;
+window.stkLogLineCount = 0;
+
+// ------------------------------------------------------------------
+// Watchdog de abertura. Regra de ouro: SILÊNCIO NUNCA É SUCESSO.
+// A versão anterior declarava "rodando" quando o log ficava quieto
+// por 10s — e foi assim que um motor morto na largada (Log::fatal
+// "Not all assets found", antes de criar janela/WebGL) virou
+// "Família Kart rodando" sobre uma tela escura (Mayra, 2026-12-12).
+//
+// Sucesso exige PROVA: o marcador de troca de tela no log do motor
+// (precisa do --debug=gui nos arguments; na primeira visita, sem
+// jogador criado, a tela é user_screen ou online/register, não
+// main_menu), corroborado pelo canvas ou, em último caso, pela
+// prova fraca documentada em watchdogTick().
+// Falha imediata: linha [fatal, onAbort ou webglcontextlost.
+// Sem marcador em 180s: erro com o tail do log na tela (printável).
+// Latch: o veredito (sucesso OU falha) é dado uma única vez.
+// ------------------------------------------------------------------
+const SCREEN_MARKER =
+  /Switching to screen (main_menu|user_screen|online\/register)\.stkgui/;
+const watchdog = {
+  armed: false,        // Jogar foi tocado; linhas do motor contam
+  started: false,      // onRuntimeInitialized: relógio dos 180s anda
+  settled: false,      // latch: veredito já dado
+  startedAt: 0,
+  markerAt: 0,
+  markerScreen: null,
+  fatalLine: null,
+  lastErrorLine: null,
+  rafFrames: 0,
+  rafAtMarker: 0,
+  sampleAttempts: 0,
+  lastSampleAt: 0,
+  timer: null,
+  rafId: null,
+};
+function resetWatchdog() {
+  clearInterval(watchdog.timer);
+  if (watchdog.rafId !== null) cancelAnimationFrame(watchdog.rafId);
+  Object.assign(watchdog, {
+    armed: true, started: false, settled: false, startedAt: 0,
+    markerAt: 0, markerScreen: null, fatalLine: null,
+    lastErrorLine: null, rafFrames: 0, rafAtMarker: 0,
+    sampleAttempts: 0, lastSampleAt: 0, timer: null, rafId: null,
+  });
+}
 function record(line) {
+  line = String(line);
+  logLineCount++;
+  window.stkLogLineCount = logLineCount;
   log.push(line);
   if (log.length > 2000) log.shift();
   if (/^\[fatal/.test(line)) console.error(line);
   else if (/^\[(error|warn)/.test(line)) console.warn(line);
   else console.debug(line);
+  watchdogLine(line);
+}
+function watchdogLine(line) {
+  if (!watchdog.armed || watchdog.settled) return;
+  if (/^\[fatal/.test(line)) {
+    watchdog.fatalLine = line;
+    watchdogFail('o motor parou com um erro fatal ao abrir');
+    return;
+  }
+  if (/^\[error/.test(line)) watchdog.lastErrorLine = line;
+  const marker = SCREEN_MARKER.exec(line);
+  if (marker && !watchdog.markerAt) {
+    watchdog.markerAt = Date.now();
+    watchdog.markerScreen = marker[1];
+    watchdog.rafAtMarker = watchdog.rafFrames;
+    console.debug(`[Família Kart] marcador de tela: ${marker[1]}`);
+  }
+}
+function watchdogTail() {
+  const bad = watchdog.fatalLine || watchdog.lastErrorLine;
+  const tail = log.slice(-8).join('\n');
+  return (bad ? `Último erro do motor:\n${bad}\n\n` : '') +
+    `Últimas linhas do motor:\n${tail}`;
+}
+function watchdogFail(message) {
+  fail(message,
+    'O jogo baixou, mas não conseguiu abrir. Toque em Tentar de novo; ' +
+    'se continuar, mande um print desta tela para a Muse. 💜\n\n' +
+    `Detalhe técnico: ${message}\n\n${watchdogTail()}`);
+}
+function watchdogSucceed(proof) {
+  if (watchdog.settled) return;
+  watchdog.settled = true;
+  clearInterval(watchdog.timer);
+  if (watchdog.rafId !== null) cancelAnimationFrame(watchdog.rafId);
+  hideLoading();
+  status.textContent = 'Família Kart rodando. Boa corrida! 🏁💜';
+  window.applicationResult = {
+    ok: true, screen: watchdog.markerScreen, proof, logLines: logLineCount,
+  };
+  console.debug(`[Família Kart] rodando (prova: ${proof}, ` +
+    `tela: ${watchdog.markerScreen})`);
+}
+// Amostra o canvas numa grade esparsa. Só é chamado DEPOIS do
+// marcador de tela (o motor já criou o contexto; sondar antes
+// poderia criar um contexto nosso e travar o dele). Retorna true
+// só com pixel claramente não-preto. Preto é INCONCLUSIVO, nunca
+// prova de falha: com preserveDrawingBuffer=false o buffer já foi
+// limpo quando lemos. Contexto null = "não sei", idem.
+function sampleCanvas() {
+  try {
+    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    if (!gl) return false;
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    if (!w || !h) return false;
+    const px = new Uint8Array(4);
+    for (let gy = 0; gy < 6; gy++) {
+      for (let gx = 0; gx < 8; gx++) {
+        const x = Math.floor((gx + 0.5) * w / 8);
+        const y = Math.floor((gy + 0.5) * h / 6);
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (px[0] + px[1] + px[2] > 24) return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+function watchdogTick() {
+  if (watchdog.settled) return;
+  const now = Date.now();
+  if (watchdog.markerAt) {
+    // Corroboração forte: tentar enxergar o frame desenhado, ~10
+    // tentativas espaçadas, lendo dentro do rAF (maior chance de o
+    // buffer ainda ter o frame do motor).
+    if (watchdog.sampleAttempts < 10 && now - watchdog.lastSampleAt >= 700) {
+      watchdog.sampleAttempts++;
+      watchdog.lastSampleAt = now;
+      requestAnimationFrame(() => {
+        if (!watchdog.settled && sampleCanvas())
+          watchdogSucceed('marcador+canvas');
+      });
+    }
+    // Prova fraca, aceita e documentada: marcador visto + 10
+    // tentativas de frame inconclusivas (preto não prova nada, ver
+    // sampleCanvas) + nenhum [fatal por 5s + rAF avançando (a
+    // página está viva e desenhando) => rodando. Sem o rAF
+    // avançando, NÃO declara: espera até o limite dos 180s.
+    if (watchdog.sampleAttempts >= 10 && now - watchdog.markerAt >= 5000 &&
+        !watchdog.fatalLine &&
+        watchdog.rafFrames - watchdog.rafAtMarker >= 10) {
+      watchdogSucceed('marcador+raf (frame inconclusivo)');
+      return;
+    }
+  }
+  if (now - watchdog.startedAt > 180000) {
+    watchdogFail(watchdog.markerAt
+      ? 'o jogo chegou à tela inicial, mas a tela não respondeu (3 minutos)'
+      : 'o jogo demorou demais para abrir (3 minutos sem chegar ao menu)');
+  }
+}
+function startWatchdog() {
+  watchdog.started = true;
+  watchdog.startedAt = Date.now();
+  if (watchdog.fatalLine) {
+    watchdogFail('o motor parou com um erro fatal ao abrir');
+    return;
+  }
+  if (watchdog.markerAt) watchdog.rafAtMarker = watchdog.rafFrames;
+  const rafLoop = () => {
+    watchdog.rafFrames++;
+    watchdog.rafId = requestAnimationFrame(rafLoop);
+  };
+  watchdog.rafId = requestAnimationFrame(rafLoop);
+  watchdog.timer = setInterval(watchdogTick, 500);
 }
 
 // Dicas fofas enquanto carrega (só texto, nada pesado).
@@ -113,6 +281,12 @@ function loadScript(src) {
 }
 
 function fail(message, userText) {
+  // Latch do watchdog: sucesso ou falha, uma única vez. Um erro
+  // tardio não derruba um jogo já declarado rodando, e vice-versa.
+  if (watchdog.settled) return;
+  watchdog.settled = true;
+  clearInterval(watchdog.timer);
+  if (watchdog.rafId !== null) cancelAnimationFrame(watchdog.rafId);
   hideLoading();
   // Mensagem de gente, sem jargão: o detalhe técnico fica só no console.
   record(`[error] Família Kart não abriu: ${message}`);
@@ -126,7 +300,7 @@ function fail(message, userText) {
   }
   const idle = surface.querySelector('.game-idle');
   if (idle) idle.hidden = false;
-  window.applicationResult = { error: message };
+  window.applicationResult = { ok: false, error: message };
   fullscreenButton.disabled = true;
 }
 retryButton?.addEventListener('click', () => location.reload());
@@ -159,6 +333,13 @@ function saveConfig(module) {
 }
 
 canvas.addEventListener('contextmenu', event => event.preventDefault());
+// Perda do contexto WebGL (GPU resetou, memória estourou): falha
+// imediata com o tail do log, nunca tela escura silenciosa.
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  if (watchdog.armed)
+    watchdogFail('o navegador perdeu o contexto gráfico (WebGL) do jogo');
+});
 // Touches go to the game (steering wheel and buttons), not to page scroll or zoom.
 canvas.style.touchAction = 'none';
 const touchScreen = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
@@ -197,6 +378,7 @@ window.applicationResult = null;
 
 startButton.addEventListener('click', async () => {
   startButton.disabled = true;
+  resetWatchdog();
   // Phones race in landscape fullscreen; needs this click, so it goes first.
   if (touchScreen) {
     surface.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
@@ -220,7 +402,10 @@ startButton.addEventListener('click', async () => {
   const module = window.Module = {
     canvas,
     // ?args= appends engine options, e.g. ?args=--race-now --track=lighthouse
+    // --debug=gui: faz o motor logar "Switching to screen X.stkgui",
+    // o marcador que o watchdog exige como prova de que abriu.
     arguments: ['--screensize=1280x720', '--windowed', '--log=nocolor',
+      '--debug=gui',
       ...(online ? ['--connect-now=10.0.0.1:2759'] : []),
       ...(devParam('args') || '').split(' ').filter(Boolean)],
     websocket: netURL ? { url: 'ws://', subprotocol: 'binary' } : {},
@@ -259,43 +444,20 @@ startButton.addEventListener('click', async () => {
       // download terminou e o motor ligou; o main() do jogo ainda vai
       // carregar fontes/skin/karts e compilar shaders, o que na
       // primeira vez pode levar 1-2 minutos com o canvas escuro.
-      // Esconder o carregamento aqui deixava a família olhando uma
-      // tela vazia achando que quebrou (relato da Mayra, 2026-12-12).
-      // Só declaramos "rodando" quando o log do motor parar de crescer
-      // (menu alcançado); se passar do limite, mostramos o erro com as
-      // últimas linhas do log na tela, para dar para fotografar.
+      // Quem decide é o watchdog (ver topo do arquivo): sucesso só
+      // com o marcador "Switching to screen ..." corroborado, falha
+      // imediata em [fatal/onAbort/contexto perdido, e erro com o
+      // tail do log se em 180s não houver marcador. Silêncio do log
+      // NUNCA é sucesso — motor morto também fica em silêncio.
       status.textContent = 'Abrindo o jogo… na primeira vez pode levar 1 a 2 minutos 💜';
       showLoading('Abrindo o jogo… na primeira vez pode levar 1 a 2 minutos. Não feche a página 💜');
       fullscreenButton.disabled = false;
       closeButton.disabled = false;
       canvas.focus();
       setInterval(() => saveConfig(module), 5000);
-      const startedAt = Date.now();
-      let lastLogSize = log.length;
-      let quietSince = Date.now();
-      const watchdog = setInterval(() => {
-        if (log.length !== lastLogSize) {
-          lastLogSize = log.length;
-          quietSince = Date.now();
-        }
-        const elapsed = Date.now() - startedAt;
-        if (elapsed > 15000 && Date.now() - quietSince > 10000) {
-          clearInterval(watchdog);
-          hideLoading();
-          status.textContent = 'Família Kart rodando. Boa corrida! 🏁💜';
-          return;
-        }
-        if (elapsed > 180000) {
-          clearInterval(watchdog);
-          const tail = log.slice(-8).join('\n');
-          fail('o jogo demorou demais para abrir (3 minutos sem chegar ao menu)',
-            'O jogo baixou, mas não conseguiu abrir o menu. Toque em ' +
-            'Tentar de novo; se continuar, mande um print desta tela ' +
-            'para a Muse. Detalhe técnico: ' + tail);
-        }
-      }, 2000);
+      startWatchdog();
     },
-    onAbort: reason => fail(String(reason)),
+    onAbort: reason => watchdogFail(`o motor abortou ao abrir: ${reason}`),
   };
   window.addEventListener('pagehide', () => saveConfig(module));
   try {

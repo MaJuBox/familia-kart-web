@@ -91,8 +91,15 @@ test -f "$STAGE/data/karts/lunna/kart.xml" || {
     echo "ERRO: karts/lunna/kart.xml ausente no stage" >&2; exit 1; }
 test -f "$STAGE/data/grandprix/1_familia.grandprix" || {
     echo "ERRO: Copa da Família ausente no stage" >&2; exit 1; }
-test ! -e "$STAGE/data/replay" || {
-    echo "ERRO: replay/ sobrou no stage" >&2; exit 1; }
+# replay/ TEM que existir no pacote (o motor aborta com "Not all
+# assets found" sem o diretório), mas sem nenhum *.replay: só o
+# placeholder que faz a pasta entrar no file_packager.
+test -f "$STAGE/data/replay/LEIA-ME.txt" || {
+    echo "ERRO: replay/LEIA-ME.txt ausente no stage (motor aborta sem replay/)" >&2; exit 1; }
+if find "$STAGE/data/replay" -name '*.replay' | grep -q .; then
+    echo "ERRO: arquivo *.replay sobrou no stage" >&2
+    exit 1
+fi
 if find "$STAGE/data" -name 'previa-*.png' | grep -q .; then
     echo "ERRO: prévia (previa-*.png) dentro do stage" >&2
     exit 1

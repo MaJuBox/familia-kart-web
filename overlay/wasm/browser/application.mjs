@@ -68,11 +68,11 @@ function record(line) {
 // Dicas fofas enquanto carrega (só texto, nada pesado).
 const TIPS = [
   '💡 Dica: segure o nitro para as retas!',
-  '🐱 Se você cair da pista, o gato Leonardo vem te resgatar.',
+  '🐱 Se você cair da pista, o gato Leonardo (provisório) tenta te resgatar.',
   '🎁 Passe nas caixinhas de presente para pegar itens.',
   '🏁 Derrape nas curvas fechadas para não perder velocidade.',
-  '⭐ A Lunna corre de lilás, com estrela. E você, vai com quem?',
-  '📶 Na primeira vez demora um pouquinho; depois abre rapidinho.',
+  '⭐ Versão de teste: hoje a Lunna provisória já corre; os outros pilotos estão em produção.',
+  '📶 Na primeira vez baixa cerca de 47 MB (Wi-Fi); depois fica guardado no aparelho. Nova versão pode baixar de novo.',
 ];
 let tipTimer = null;
 function showLoading(message) {
@@ -99,7 +99,7 @@ function showProgress(loadedBytes, totalBytes) {
   if (loadingPercent) loadingPercent.textContent = `${percent}%`;
   const loaded = (loadedBytes / 1048576).toFixed(0);
   const total = (totalBytes / 1048576).toFixed(0);
-  showLoading(`Carregando o jogo: ${loaded} de ${total} MB. Só demora assim na primeira vez — depois fica guardado no aparelho. 💜`);
+  showLoading(`Carregando o jogo: ${loaded} de ${total} MB. Na primeira vez baixa cerca de 47 MB (Wi-Fi); depois fica guardado no aparelho — uma nova versão pode baixar de novo. 💜`);
 }
 
 function loadScript(src) {
@@ -112,13 +112,13 @@ function loadScript(src) {
   });
 }
 
-function fail(message) {
+function fail(message, userText) {
   hideLoading();
   // Mensagem de gente, sem jargão: o detalhe técnico fica só no console.
   record(`[error] Família Kart não abriu: ${message}`);
   status.textContent = 'Ops! O jogo não conseguiu abrir. 😿';
   if (errorBox && errorText) {
-    errorText.textContent =
+    errorText.textContent = userText ||
       'Pode ser a internet que caiu no meio do carregamento, ou o navegador ' +
       'que não conseguiu preparar o jogo. Confira a conexão (Wi-Fi ajuda!) e ' +
       'toque em Tentar de novo. Se continuar, abra a página no Chrome ou no Firefox.';
@@ -192,7 +192,13 @@ startButton.addEventListener('click', async () => {
   if (!window.crossOriginIsolated) {
     // Sem jargão para a família; o motivo técnico vai para o console.
     record('[error] Página sem isolamento de origem (COOP/COEP): o motor não pode usar threads.');
-    fail('esta página foi aberta de um jeito que o navegador não deixa o jogo funcionar');
+    // Na primeira visita o coi-serviceworker recarrega a página sozinho;
+    // se a pessoa tocou Jogar antes disso (ou o navegador bloqueou o
+    // service worker), recarregar uma vez é o caminho.
+    fail('esta página foi aberta de um jeito que o navegador não deixa o jogo funcionar',
+      'Na primeira visita a página precisa recarregar uma vez para o jogo ' +
+      'funcionar. Toque em Tentar de novo; se continuar, abra a página no ' +
+      'Chrome ou no Firefox (no iPhone/iPad ainda não roda).');
     return;
   }
   const module = window.Module = {

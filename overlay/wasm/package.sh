@@ -13,6 +13,9 @@
 #   supertuxkart.js, supertuxkart.wasm   the engine (from build-wasm/)
 #   stk-data.js, stk-data.data           data/ + assets mounted at /stk/data
 #   index.html, application.mjs          a standalone player (wasm/browser/)
+#   coi-serviceworker.js                 COOP/COEP via service worker
+#                                        (GitHub Pages não tem headers;
+#                                        precisa ficar ao lado do index)
 #
 # Família Kart: depois do extra-assets (Lunna, gato Leonardo), o
 # overlay-extra/ do repositório (se o workflow o preparou em
@@ -26,8 +29,25 @@ ASSETS_ZIP=${ASSETS_ZIP:-$WORK/stk-assets.zip}
 OUT=${OUT:-$WORK/web}
 STAGE=/tmp/stk-stage
 
+# Limpa o OUT antes de empacotar: sem isso, arquivo de uma versão
+# anterior (ex.: um .data velho) sobrevive no site novo. Trava de
+# segurança: OUT vazio, raiz ou pasta de trabalho/código nunca é
+# apagado — nesses casos o empacotamento para com erro, sem rm.
+case "$OUT" in
+    ""|"/"|"//"|"."|".."|"/.")
+        echo "ERRO: OUT='$OUT' é perigoso demais para limpar; abortando." >&2
+        exit 1
+        ;;
+esac
+if [ "$OUT" = "$WORK" ] || [ "$OUT" = "/src" ]; then
+    echo "ERRO: OUT='$OUT' é a pasta de trabalho/código; abortando." >&2
+    exit 1
+fi
+rm -rf "$OUT"
+mkdir -p "$OUT"
+
 rm -rf "$STAGE"
-mkdir -p "$STAGE" "$OUT"
+mkdir -p "$STAGE"
 cp -r /src/data "$STAGE/data"
 python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
     "$ASSETS_ZIP" "$STAGE/data"
@@ -90,5 +110,9 @@ python3 /emsdk/upstream/emscripten/tools/file_packager.py "$OUT/stk-data.data" \
     --use-preload-cache --no-node
 
 cp /src/build-wasm/supertuxkart.js /src/build-wasm/supertuxkart.wasm "$OUT/"
-cp /src/wasm/browser/index.html /src/wasm/browser/application.mjs "$OUT/"
+# coi-serviceworker.js vai junto: sem ele o GitHub Pages (sem headers
+# COOP/COEP) não isola a página e as threads do motor não abrem.
+# set -eu: se o overlay não trouxer o arquivo, o empacotamento falha.
+cp /src/wasm/browser/index.html /src/wasm/browser/application.mjs \
+   /src/wasm/browser/coi-serviceworker.js "$OUT/"
 ls -la "$OUT"

@@ -5,9 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- The engine files sit next to this page (wasm/package.sh output). -->
 <meta name="engine-base" content="./">
-<meta name="description" content="Família Kart: jogo de kart da família para abrir pelo link e jogar no navegador, sem baixar nem instalar nada.">
+<!-- Versão de teste: fora dos buscadores enquanto não é a versão final. -->
+<meta name="robots" content="noindex">
+<meta name="description" content="Família Kart (versão de teste): jogo de kart da família para abrir pelo link e jogar no navegador, sem instalar nada. Na primeira vez baixa cerca de 47 MB (use Wi-Fi); depois fica guardado no aparelho.">
 <meta name="theme-color" content="#2B1055">
 <title>Família Kart 🏁</title>
+<!-- O motor usa threads e precisa de COOP/COEP (cross-origin isolation).
+     No GitHub Pages não dá para configurar headers, então este service
+     worker (mesma pasta da página, caminho relativo) adiciona os headers
+     e recarrega a página uma única vez na primeira visita. Precisa vir
+     antes do carregamento do jogo (application.mjs, no fim da página). -->
+<script src="coi-serviceworker.js"></script>
 <style>
   :root {
     color-scheme: dark;
@@ -53,6 +61,13 @@
   .logo .simbolo { font-size: .55em; vertical-align: .35em; }
   .subtitulo { margin: 8px auto 0; max-width: 620px; color: var(--texto-suave); font-size: clamp(15px, 2.6vw, 19px); }
   .subtitulo strong { color: #fff; }
+  .selo-teste {
+    display: inline-block; margin: 14px auto 0; max-width: 720px;
+    padding: 8px 18px; border-radius: 999px;
+    background: rgba(255,201,77,.16); border: 1px solid rgba(255,201,77,.65);
+    color: #ffe3a3; font-weight: 700; font-size: 14.5px; line-height: 1.45;
+  }
+  .piloto.em-producao { opacity: .68; }
   .bandeira {
     height: 14px; margin: 18px auto 4px; max-width: 720px; border-radius: 7px;
     background: repeating-conic-gradient(#fff 0% 25%, #241040 0% 50%) 0 0/28px 28px;
@@ -200,30 +215,31 @@
 <main>
   <header>
     <h1 class="logo"><span class="simbolo">⭐</span> <span class="familia">Família</span> <span class="kart">Kart</span> <span class="simbolo">🏁</span></h1>
-    <p class="subtitulo">O jogo de kart da família: <strong>abra o link e jogue</strong> — ninguém precisa baixar nem instalar nada. 💜</p>
+    <p class="subtitulo">O jogo de kart da família: <strong>abra o link e jogue</strong> no navegador, sem instalar nada. 💜</p>
+    <p class="selo-teste">🧪 Versão de teste: hoje dá para correr com a <strong>Lunna provisória</strong> e os <strong>karts clássicos</strong>. Os outros pilotos e a escolha piloto&nbsp;→&nbsp;carro estão em produção, e o Leonardo ainda é provisório.</p>
     <div class="bandeira" aria-hidden="true"></div>
   </header>
 
-  <ul class="pilotos" aria-label="Pilotos da família">
-    <li class="piloto lunna"><div class="avatar" aria-hidden="true">⭐</div><div class="nome">Lunna</div><div class="detalhe">lilás, com estrela</div></li>
-    <li class="piloto mayra"><div class="avatar" aria-hidden="true">💗</div><div class="nome">Mayra</div><div class="detalhe">rosa e dourado, com coração</div></li>
-    <li class="piloto junior"><div class="avatar" aria-hidden="true">🚜</div><div class="nome">Júnior</div><div class="detalhe">no trator de corrida</div></li>
-    <li class="piloto thaylanna"><div class="avatar" aria-hidden="true">👑</div><div class="nome">Thaylanna</div><div class="detalhe">roxa, com coroa</div></li>
-    <li class="piloto thaynna"><div class="avatar" aria-hidden="true">🍼</div><div class="nome">Thaynna</div><div class="detalhe">a baby da família</div></li>
+  <ul class="pilotos" aria-label="Pilotos da família (versão de teste: por enquanto só a Lunna provisória é jogável; os outros estão em produção)">
+    <li class="piloto lunna"><div class="avatar" aria-hidden="true">⭐</div><div class="nome">Lunna</div><div class="detalhe">lilás, com estrela<br>provisória, já jogável ✅</div></li>
+    <li class="piloto mayra em-producao"><div class="avatar" aria-hidden="true">💗</div><div class="nome">Mayra</div><div class="detalhe">rosa e dourado, com coração<br>em produção 🔧</div></li>
+    <li class="piloto junior em-producao"><div class="avatar" aria-hidden="true">🚜</div><div class="nome">Júnior</div><div class="detalhe">no trator de corrida<br>em produção 🔧</div></li>
+    <li class="piloto thaylanna em-producao"><div class="avatar" aria-hidden="true">👑</div><div class="nome">Thaylanna</div><div class="detalhe">roxa, com coroa<br>em produção 🔧</div></li>
+    <li class="piloto thaynna em-producao"><div class="avatar" aria-hidden="true">🍼</div><div class="nome">Thaynna</div><div class="detalhe">a baby da família<br>em produção 🔧</div></li>
   </ul>
 
   <div class="play-controls">
     <button id="start">▶ Jogar</button>
     <button id="fullscreen" class="botao-menor" disabled>⛶ Tela cheia</button>
     <button id="close" class="botao-menor" disabled>Fechar o jogo</button>
-    <p id="status" role="status" aria-live="polite">Pronto para correr? Na primeira vez o jogo carrega um pouquinho (use Wi-Fi); depois abre rapidinho. 📶</p>
+    <p id="status" role="status" aria-live="polite">Pronto para correr? Na primeira vez a página recarrega sozinha uma vez e baixa cerca de 47 MB (use Wi-Fi 📶); depois o jogo fica guardado no aparelho. Uma nova versão pode baixar de novo.</p>
   </div>
 
   <div id="game-surface">
     <div class="game-idle">
-      <span class="badge">Sem baixar nada 🎉</span>
+      <span class="badge">🧪 Versão de teste</span>
       <h2>Toque em Jogar e boa corrida!</h2>
-      <p>Escolha seu piloto da família, acelere e pegue os itens da pista. Se você cair, não se preocupe: o gato Leonardo vem te resgatar. 🐱</p>
+      <p>Nesta versão de teste você corre com a Lunna provisória e os karts clássicos; os outros pilotos e a escolha piloto&nbsp;→&nbsp;carro estão em produção. Se você cair, o gato Leonardo (provisório) tenta te resgatar. 🐱</p>
       <div class="gato" aria-hidden="true">🐱🏎️💨</div>
     </div>
     <div id="loading" hidden>
@@ -273,7 +289,7 @@
         <li>Controle <strong>com fio (USB)</strong> ou <strong>Bluetooth</strong>: conecte <strong>antes</strong> de abrir o link e aperte um botão para o navegador reconhecer o controle 🎮</li>
         <li>O <strong>analógico</strong> vira o kart e os botões aceleram, freiam, usam o item e o nitro. Quer trocar algum botão? Dá para ver e ajustar em <strong>Opções</strong>, dentro do jogo ⚙️</li>
         <li>O <strong>teclado continua funcionando</strong> junto com o controle ⌨️</li>
-        <li>Se a TV for fraquinha e o jogo travar nela, use o HDMI do PC, que roda liso 💪</li>
+        <li>Se a TV for fraquinha e o jogo travar nela, use o HDMI do PC, que costuma rodar melhor 💪</li>
       </ul>
     </section>
   </div>
@@ -281,7 +297,7 @@
   <p class="dicas">💡 Dica: segure o nitro para as retas, derrape nas curvas fechadas e fique de olho nas caixinhas de presente da pista!</p>
 
   <footer>
-    <p><small>Família Kart é um projeto da família baseado no <a href="https://supertuxkart.net/">SuperTuxKart</a> (código aberto, GPLv3), sem afiliação com o projeto original. Código-fonte desta versão: <a href="https://github.com/MaJuBox/familia-kart-web">github.com/MaJuBox/familia-kart-web</a> (GPLv3). Os créditos originais estão mantidos no jogo.</small></p>
+    <p><small>Família Kart (versão de teste) é um projeto da família baseado no <a href="https://supertuxkart.net/">SuperTuxKart</a> (código aberto, GPLv3), sem afiliação com o projeto original. Código-fonte desta versão: <a href="https://github.com/MaJuBox/familia-kart-web">github.com/MaJuBox/familia-kart-web</a> (GPLv3). Os créditos originais estão mantidos no jogo.</small></p>
   </footer>
 </main>
 <script type="module" src="application.mjs"></script>

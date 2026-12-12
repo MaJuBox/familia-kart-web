@@ -54,10 +54,11 @@ jobs:
           test -f upstream/wasm/build.sh
           echo "upstream ok: $UPSTREAM_COMMIT (wasm/ presente)"
 
-      - name: Aplicar overlay Família Kart + patches (desempenho)
+      - name: Aplicar overlay Família Kart + patches (desempenho e menu)
         run: |
           cp -r overlay/. upstream/
           python3 patches/perf_defaults.py upstream/src/config/user_config.hpp
+          python3 patches/menu_cleanup.py upstream
 
       - name: Imagem da toolchain (Emscripten fixado do port)
         run: docker build -t stk-wasm:toolchain upstream/wasm
@@ -98,7 +99,7 @@ jobs:
         run: |
           if [ -f tools/build_leonardo.py ]; then
             mkdir -p work/extra-assets/models
-            python3 tools/build_leonardo.py work/extra-assets/models
+            python3 tools/build_leonardo.py work/extra-assets/models --no-preview
             echo "gato Leonardo gerado em work/extra-assets/models/"
           else
             echo "tools/build_leonardo.py ainda não existe; pulando o gato."
@@ -107,7 +108,7 @@ jobs:
       # Gancho do Construtor 2 (tolerante à ausência): overlay-extra/ é
       # copiado para work/overlay-extra e o package.sh o aplica sobre o
       # stage de dados (depois do extra-assets, antes de empacotar).
-      - name: Preparar overlay-extra (se existir)
+      - name: Preparar overlay-extra + gerar o logo (sem binários no git)
         run: |
           if [ -d overlay-extra ]; then
             mkdir -p work/overlay-extra
@@ -116,6 +117,10 @@ jobs:
           else
             echo "overlay-extra/ ainda não existe; nada a copiar."
           fi
+          mkdir -p work/overlay-extra/gui/icons
+          python3 tools/build_logo.py work/overlay-extra/gui/icons
+          test -f work/overlay-extra/gui/icons/logo.png
+          test -f work/overlay-extra/gui/icons/logo_slim.png
 
       # package.sh copia data/ + assets + extra-assets + overlay-extra,
       # roda o trim_assets.py (poda obrigatória + Copa da Família, com

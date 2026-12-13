@@ -1,0 +1,20 @@
+{
+ "piloto": "lunna",
+ "origem": "lunna-makerworld.glb",
+ "triangulos": 48758,
+ "bbox_autoria": {
+  "min": [
+   -0.2512,
+   -0.2425,
+   -0.15
+  ],
+  "max": [
+   0.2512,
+   0.5657,
+   0.85
+  ]
+ },
+ "spm_bytes": 1525032,
+ "png_bytes": 449874,
+ "gzip_bytes": 1471495
+}

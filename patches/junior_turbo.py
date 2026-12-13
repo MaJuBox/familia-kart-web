@@ -19,8 +19,13 @@ um kart "junior"). Falha alto se a âncora mudar no upstream.
 """
 import sys
 
+# Assinatura real no commit pinado do port (conferida em 2026-12-12):
+# o corpo começa com updateWeight(); antes de updateNitro(ticks); e o
+# arquivo usa CRLF — por isso a âncora é montada com a quebra de linha
+# detectada no arquivo, preservando o restante byte a byte.
 ANCHOR = """void Kart::updateEnginePowerAndBrakes(int ticks)
 {
+    updateWeight();
     updateNitro(ticks);"""
 
 INJECT = """void Kart::updateEnginePowerAndBrakes(int ticks)
@@ -51,22 +56,27 @@ INJECT = """void Kart::updateEnginePowerAndBrakes(int ticks)
         }
         fk_was_accel = fk_accel;
     }
+    updateWeight();
     updateNitro(ticks);"""
 
 
 def main():
     path = sys.argv[1]
-    text = open(path, encoding='utf-8').read()
+    # newline='' preserva CRLF/LF como está no arquivo.
+    text = open(path, encoding='utf-8', newline='').read()
     if 'turbo secreto do Junior' in text:
         print('turbo do Júnior já presente, nada a fazer')
         return
-    if text.count(ANCHOR) != 1:
+    eol = '\r\n' if '\r\n' in text else '\n'
+    anchor = ANCHOR.replace('\n', eol)
+    inject = INJECT.replace('\n', eol)
+    if text.count(anchor) != 1:
         sys.exit('âncora de updateEnginePowerAndBrakes não encontrada '
-                 f'ou ambígua: {text.count(ANCHOR)} ocorrência(s)')
+                 f'ou ambígua: {text.count(anchor)} ocorrência(s)')
     if '#include "karts/max_speed.hpp"' not in text:
         sys.exit('kart.cpp sem include de max_speed.hpp; revisar patch')
-    text = text.replace(ANCHOR, INJECT)
-    open(path, 'w', encoding='utf-8').write(text)
+    text = text.replace(anchor, inject)
+    open(path, 'w', encoding='utf-8', newline='').write(text)
     print('turbo secreto do Júnior injetado em', path)
 
 

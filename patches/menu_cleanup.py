@@ -41,7 +41,7 @@ import sys
 def patch(path, changes):
     text = open(path, encoding="utf-8").read()
     for pattern, replacement, label in changes:
-        text, n = re.subn(pattern, replacement, text)
+        text, n = re.subn(pattern, replacement, text, flags=re.DOTALL)
         if n != 1:
             sys.exit(f"âncora não encontrada ou ambígua em {path}: {label} "
                      f"(ocorrências: {n})")
@@ -124,6 +124,22 @@ RACE_SETUP = [
      "dica de itens dos modos: 8 -> 5"),
 ]
 
+START_DIRECT = [
+    # Mayra (2026-12-13): abrir ja na tela de escolher 1 jogador ou
+    # mais de um (menu principal: Um jogador / Multijogador), sem
+    # login. enforceCurrentPlayer() cria/usa o jogador local padrao
+    # sem senha (addDefaultPlayer se nao houver nenhum) e o menu
+    # principal entra direto, mesmo na primeira visita.
+    (r'if\(PlayerManager::getCurrentPlayer\(\) && !\s*\n\s*'
+     r'UserConfigParams::m_always_show_login_screen\)\s*\n\s*'
+     r'\{\s*\n\s*MainMenuScreen::getInstance\(\)->push\(\);\s*\n\s*\}'
+     r'\s*\n\s*else\s*\n\s*\{.*?RegisterScreen::getInstance\(\)->'
+     r'setParent\(UserScreen::getInstance\(\)\);\s*\n\s*\}\s*\n\s*\}',
+     'PlayerManager::get()->enforceCurrentPlayer();\n'
+     '            MainMenuScreen::getInstance()->push();',
+     "abre direto no menu Um jogador/Multijogador, sem login"),
+]
+
 def main():
     if len(sys.argv) != 2:
         sys.exit("uso: menu_cleanup.py <pasta-upstream>")
@@ -133,6 +149,7 @@ def main():
           MAIN_MENU)
     patch(os.path.join(root, "src/states_screens/race_setup_screen.cpp"),
           RACE_SETUP)
+    patch(os.path.join(root, "src/main.cpp"), START_DIRECT)
     print("menu limpo aplicado em", root)
 
 if __name__ == "__main__":

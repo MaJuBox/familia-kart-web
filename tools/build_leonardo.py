@@ -507,8 +507,8 @@ def build_cat(traffic_uv='third'):
     torus(m, (0, 0.38, 0.10), 0.07, 0.022, 'gold', normal=(0, 1, 0),
           seg=20, tseg=10)                # argola de cima
     u1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
-    decal(m, [(-0.145, 0.462, -0.425), (0.145, 0.462, -0.425),
-              (0.145, 0.462, 0.025), (-0.145, 0.462, 0.025)],
+    decal(m, [(-0.16, 0.462, -0.45), (0.16, 0.462, -0.45),
+              (0.16, 0.462, 0.05), (-0.16, 0.462, 0.05)],
           None, outward=(0, 1, 0), mat=1,
           uv_override=[(0.0, 1.0), (u1, 1.0), (u1, 0.0), (0.0, 0.0)])
 
@@ -683,38 +683,55 @@ def make_atlas(path):
 
 
 def make_traffic_light(path):
-    """3 painéis lado a lado: vermelho aceso | amarelo aceso | verde aceso."""
+    """3 paineis 256x512: vermelho | amarelo | verde aceso.
+
+    Caixa preta com moldura dourada/creme, viseiras e 3 luzes
+    redondas GRANDES com brilho — legivel de longe na largada.
+    Motor amostra row=v*altura e desloca u por painel (third):
+    vermelho em cima, verde embaixo em todos os paineis.
+    """
     panel_w, panel_h = 256, 512
-    img = Image.new('RGB', (panel_w * 3, panel_h), (43, 16, 85))
-    d = ImageDraw.Draw(img)
-    lamps = [((255, 70, 70), (110, 35, 40)),
-             ((255, 200, 60), (115, 88, 30)),
-             ((80, 230, 120), (32, 95, 55))]
+    img = Image.new('RGB', (panel_w * 3, panel_h), (18, 16, 28))
+    lamps = [((255, 45, 45), (70, 18, 22)),
+             ((255, 190, 30), (75, 55, 15)),
+             ((45, 230, 110), (16, 65, 38))]
     for panel in range(3):
         x0 = panel * panel_w
-        d.rounded_rectangle([x0 + 10, 10, x0 + panel_w - 11, panel_h - 11],
-                            radius=42, fill=(38, 28, 66),
-                            outline=(255, 241, 220), width=8)
+        d = ImageDraw.Draw(img, 'RGBA')
+        # moldura dourada + caixa preta arredondada
+        d.rounded_rectangle([x0 + 4, 4, x0 + panel_w - 5, panel_h - 5],
+                            radius=46, fill=(255, 205, 80),
+                            outline=(120, 75, 10), width=4)
+        d.rounded_rectangle([x0 + 16, 16, x0 + panel_w - 17, panel_h - 17],
+                            radius=38, fill=(22, 20, 34),
+                            outline=(255, 244, 214), width=5)
         for i, (lit, dim) in enumerate(lamps):
-            cy = 96 + i * 160
-            cx = x0 + panel_w // 2
+            cx, cy, r = x0 + panel_w // 2, 92 + i * 164, 70
             on = (i == panel)
-            if on:  # brilho
-                for r, a in ((86, 60), (74, 90)):
-                    glow = Image.new('RGBA', img.size, (0, 0, 0, 0))
-                    gd = ImageDraw.Draw(glow)
-                    gd.ellipse([cx - r, cy - r, cx + r, cy + r],
-                               fill=lit + (a,))
-                    img.paste(Image.alpha_composite(
-                        img.convert('RGBA'), glow).convert('RGB'), (0, 0))
-                    d = ImageDraw.Draw(img)
-            d.ellipse([cx - 62, cy - 62, cx + 62, cy + 62],
-                      fill=lit if on else dim,
-                      outline=(20, 14, 40), width=7)
+            if on:  # halo de brilho atras da luz acesa
+                for gr, ga in ((92, 70), (82, 110)):
+                    d.ellipse([cx - gr, cy - gr, cx + gr, cy + gr],
+                              fill=lit + (ga,))
+            # aro metalico + lente
+            d.ellipse([cx - r - 7, cy - r - 7, cx + r + 7, cy + r + 7],
+                      fill=(210, 215, 225), outline=(40, 40, 55), width=4)
             if on:
-                d.ellipse([cx - 38, cy - 46, cx - 8, cy - 18],
-                          fill=(255, 255, 255))
-    img = img.filter(ImageFilter.GaussianBlur(0.6))
+                for rr in range(r, 0, -6):  # gradiente radial
+                    t = rr / r
+                    col = tuple(int(255 - (255 - c) * t) for c in lit)
+                    d.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
+                              fill=col)
+                d.ellipse([cx - 42, cy - 52, cx - 10, cy - 24],
+                          fill=(255, 255, 255, 235))  # reflexo
+            else:
+                d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=dim,
+                          outline=lit, width=5)
+                d.ellipse([cx - 40, cy - 50, cx - 14, cy - 28],
+                          fill=(255, 255, 255, 55))
+            # viseira (aba) sobre cada luz
+            d.pieslice([cx - r - 10, cy - r - 20, cx + r + 10, cy - r + 34],
+                       180, 360, fill=(35, 32, 52, 255),
+                       outline=(255, 205, 80), width=4)
     img.save(path, optimize=True)
     return img
 
@@ -1010,7 +1027,7 @@ def build_cat_3d(out, traffic_uv='third'):
     # em z=-0,08, abaixo do nariz/cabine): a versao anterior
     # (0,38x0,58 centrada em z=0,05) virava um retangulo escuro
     # cobrindo o gato na camera do jogo (validacao 2026-12-13).
-    hw, hh, y0, y1, cz = 0.13, 0.20, 1.48, 1.58, -0.28
+    hw, hh, y0, y1, cz = 0.17, 0.255, 1.50, 1.62, -0.36
     dark_uv = ((0.02, 0.02),) * 4
     c = [(-hw, y0, cz - hh), (hw, y0, cz - hh), (hw, y0, cz + hh),
          (-hw, y0, cz + hh), (-hw, y1, cz - hh), (hw, y1, cz - hh),
@@ -1020,10 +1037,10 @@ def build_cat_3d(out, traffic_uv='third'):
         mesh.quad(*[c[i] for i in quad], 'traffic_light.png',
                   uvs=dark_uv)
     u1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
-    mesh.quad((-hw + 0.02, y1 + 0.002, cz - hh + 0.02),
-              (hw - 0.02, y1 + 0.002, cz - hh + 0.02),
-              (hw - 0.02, y1 + 0.002, cz + hh - 0.02),
-              (-hw + 0.02, y1 + 0.002, cz + hh - 0.02),
+    mesh.quad((-hw + 0.005, y1 + 0.002, cz - hh + 0.005),
+              (hw - 0.005, y1 + 0.002, cz - hh + 0.005),
+              (hw - 0.005, y1 + 0.002, cz + hh - 0.005),
+              (-hw + 0.005, y1 + 0.002, cz + hh - 0.005),
               'traffic_light.png',
               # motor amostra row=v*altura: base v=1, topo v=0
               # (senao vermelho fica embaixo e verde em cima)

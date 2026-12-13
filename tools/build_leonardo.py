@@ -54,21 +54,22 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # ---------------------------------------------------------------- paleta
 PALETTE = {
-    'orange':      (250, 250, 252),  # Leonardo é branco (Mayra, 2026-12-12)
-    'orange_dark': (198, 202, 220),
-    'orange_soft': (238, 238, 246),
-    'cream':       (255, 241, 220),
-    'pink':        (255, 143, 171),
-    'pink_dark':   (232, 93, 133),
-    'red':         (220, 60, 80),
-    'gold':        (255, 201, 77),
-    'lilac':       (179, 136, 255),
-    'lilac_dark':  (138, 82, 214),
-    'purple_deep': (74, 44, 122),
-    'dark':        (42, 36, 56),
+    'orange':      (252, 252, 253),  # Leonardo é branco (Mayra, 2026-12-12)
+    'orange_soft': (244, 245, 250),
+    'cream':       (255, 243, 226),
     'white':       (255, 255, 255),
-    'green_eye':   (52, 168, 92),
-    'black':       (30, 24, 34),
+    'pink':        (255, 158, 186),
+    'pink_dark':   (238, 105, 148),
+    'red':         (226, 72, 92),
+    'gold':        (255, 205, 92),
+    'lilac':       (190, 152, 255),
+    'lilac_dark':  (150, 98, 222),
+    'purple_deep': (92, 58, 148),
+    'dark':        (52, 44, 72),
+    'black':       (34, 28, 44),
+    'green_eye':   (62, 140, 235),   # olhos azuis grandes (referência)
+    'orange_dark': (226, 230, 242),  # sombra suave do pelo, sem sujeira
+    'sky':         (178, 222, 250),
 }
 COLORS = list(PALETTE)
 ATLAS = 1024
@@ -381,10 +382,14 @@ def build_plane(m):
           normal=(0, 1, 0), seg=36, tseg=12)
     ellipsoid(m, (0, 0.78, -0.50), (0.24, 0.20, 0.24), 'lilac_dark',
               seg=24, rings=16)
+    torus(m, (0, -0.34, -0.50), 0.30, 0.024, 'white',
+          normal=(0, 1, 0), seg=36, tseg=10)
+    for s in (-1, 1):
+        star_prism_yz(m, (s * 0.325, 0.18, -0.46), 0.11, 0.025, 'cream')
     # cabine: aro roxo em volta da cintura do gato + para-brisa creme
     torus(m, (0, -0.04, -0.24), 0.315, 0.055, 'purple_deep',
           normal=(0, 0.22, 1), seg=36, tseg=12)
-    ellipsoid(m, (0, 0.30, -0.16), (0.25, 0.035, 0.15), 'white',
+    ellipsoid(m, (0, 0.30, -0.16), (0.25, 0.035, 0.15), 'sky',
               seg=22, rings=14, rx=-0.45)
     # hélice (estática): duas pás inclinadas + cubo dourado
     # pás bem deitadas p/ não tampar o semáforo visto de frente
@@ -460,11 +465,11 @@ def build_cat(traffic_uv='third'):
             (0.47, -0.48, 0.10), (0.50, -0.40, 0.38),
             (0.40, -0.30, 0.62), (0.26, -0.26, 0.74)]
     for i, (a, b) in enumerate(zip(tail, tail[1:])):
-        col = 'orange' if i % 2 == 0 else 'orange_dark'
+        col = 'orange'
         r0 = 0.085 - i * 0.008
         cylinder(m, a, b, r0, r0 - 0.008, col, seg=14, caps=False)
         ellipsoid(m, a, (r0,) * 3, col, seg=14, rings=10)
-    ellipsoid(m, tail[-1], (0.055,) * 3, 'cream', seg=14, rings=10)
+    ellipsoid(m, tail[-1], (0.055,) * 3, 'lilac', seg=14, rings=10)
 
     # ----- corpo gordinho + barriga creme -----
     ellipsoid(m, (0, -0.02, 0.0), (0.30, 0.27, 0.34), 'orange',
@@ -474,7 +479,7 @@ def build_cat(traffic_uv='third'):
     # listras nas costas/laterais
     for s in (-1, 1):
         for z in (0.16, 0.02, -0.12):
-            ellipsoid(m, (s * 0.285, -0.10, z), (0.045, 0.13, 0.032),
+            ellipsoid(m, (s * 0.285, -0.10, z), (0.04, 0.11, 0.026),
                       'orange_dark', seg=14, rings=10, rz=s * 0.5)
 
     # ----- perninhas saindo da cabine, patinhas apoiadas na asa -----
@@ -537,23 +542,29 @@ def build_cat(traffic_uv='third'):
                   'black', seg=14, rings=10)
         ellipsoid(m, (s * 0.125, 0.365, 0.615), (0.013, 0.008, 0.016),
                   'white', seg=10, rings=8)
-        # sobrancelha / listrinha acima do olho
-        ellipsoid(m, (s * 0.14, 0.29, 0.685), (0.055, 0.03, 0.018),
-                  'orange_dark', seg=12, rings=8, rz=-s * 0.25)
-    # listras da testa
-    for dx in (-0.09, 0.0, 0.09):
-        ellipsoid(m, (dx, 0.24, 0.735), (0.026, 0.07, 0.05),
-                  'orange_dark', seg=12, rings=9, rx=0.5)
     # orelhas pontudas com interior rosa
     for s in (-1, 1):
-        ellipsoid(m, (s * 0.23, 0.0, 0.78), (0.14, 0.07, 0.165),
+        ellipsoid(m, (s * 0.23, 0.0, 0.80), (0.105, 0.06, 0.20),
                   'orange', seg=20, rings=14, rz=-s * 0.38)
-        ellipsoid(m, (s * 0.24, 0.055, 0.78), (0.075, 0.035, 0.10),
+        ellipsoid(m, (s * 0.24, 0.05, 0.79), (0.052, 0.03, 0.125),
                   'pink', seg=16, rings=12, rz=-s * 0.38)
     # tufinho no topo
     for dx, rz in ((-0.05, 0.5), (0.0, 0.0), (0.05, -0.5)):
         ellipsoid(m, (dx, 0.05, 0.80), (0.028, 0.035, 0.06),
                   'orange_soft', seg=12, rings=9, rz=rz)
+    # óculos de aviador levantados na testa
+    torus(m, (0, 0.08, 0.72), 0.295, 0.026, 'purple_deep',
+          normal=(0, 0.55, 1), seg=36, tseg=10)
+    for s in (-1, 1):
+        cylinder(m, (s * 0.14, 0.26, 0.76), (s * 0.14, 0.305, 0.76),
+                 0.085, 0.085, 'gold', seg=22)
+        cylinder(m, (s * 0.14, 0.30, 0.76), (s * 0.14, 0.32, 0.76),
+                 0.068, 0.068, 'sky', seg=22)
+    cylinder(m, (-0.06, 0.29, 0.76), (0.06, 0.29, 0.76), 0.018, 0.018,
+             'gold', seg=10)
+    # lenço lilás de piloto voando para trás
+    tube(m, [(0.14, -0.12, 0.28), (0.30, -0.36, 0.30),
+             (0.44, -0.56, 0.18)], 0.065, 'lilac', seg=12, r_end=0.045)
     # bigodinhos
     for s in (-1, 1):
         for i, dz in enumerate((0.03, 0.0, -0.03)):
@@ -598,15 +609,6 @@ def draw_face(d, rect):
                     for k in range(3))
         d.line([(x0 + i, y0), (x0 + i, y1)], fill=col)
         d.line([(x1 - 1 - i, y0), (x1 - 1 - i, y1)], fill=col)
-    # listras da testa e das bochechas
-    for dx in (-58, 0, 58):
-        d.rounded_rectangle([cx + dx - 13, y0 + 42, cx + dx + 13, y0 + 128],
-                            radius=13, fill=dark)
-    for s in (-1, 1):
-        for k in range(3):
-            yy = y0 + 250 + k * 42
-            d.line([(cx + s * 150, yy), (cx + s * 205, yy + 16)],
-                   fill=dark, width=13)
     # focinho creme
     d.ellipse([cx - 118, y0 + 300, cx + 118, y0 + 452], fill=cream)
     d.ellipse([cx - 70, y0 + 268, cx + 70, y0 + 380], fill=cream)
@@ -622,7 +624,7 @@ def draw_face(d, rect):
 
 
 def make_atlas(path):
-    img = Image.new('RGB', (ATLAS, ATLAS), PALETTE['orange'])
+    img = Image.new('RGB', (ATLAS, ATLAS), PALETTE['white'])
     d = ImageDraw.Draw(img)
     for i, name in enumerate(COLORS):
         x, y = (i % 8) * CELL, (i // 8) * CELL
@@ -634,8 +636,8 @@ def make_atlas(path):
     cd = ImageDraw.Draw(cheek)
     for s in (-1, 1):
         ex = 256 + s * 138
-        cd.ellipse([ex - 52, 292, ex + 52, 356], fill=(255, 120, 155, 190))
-    cheek = cheek.filter(ImageFilter.GaussianBlur(13))
+        cd.ellipse([ex - 52, 292, ex + 52, 356], fill=(255, 140, 170, 120))
+    cheek = cheek.filter(ImageFilter.GaussianBlur(20))
     region = Image.alpha_composite(
         img.crop(FACE).convert('RGBA'), cheek).convert('RGB')
     img.paste(region, (FACE[0], FACE[1]))
@@ -673,6 +675,9 @@ def make_atlas(path):
         cy = CAPE[1] + fy * (CAPE[3] - CAPE[1])
         pts = [(cx + x, cy - y) for x, y in star_points(r)]
         d.polygon(pts, fill=col)
+    for rect in (FACE, TAG, CAPE):
+        reg = img.crop(rect).filter(ImageFilter.GaussianBlur(0.7))
+        img.paste(reg, (rect[0], rect[1]))
     img.save(path, optimize=True)
     return img
 
@@ -709,6 +714,7 @@ def make_traffic_light(path):
             if on:
                 d.ellipse([cx - 38, cy - 46, cx - 8, cy - 18],
                           fill=(255, 255, 255))
+    img = img.filter(ImageFilter.GaussianBlur(0.6))
     img.save(path, optimize=True)
     return img
 

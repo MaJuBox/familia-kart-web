@@ -25,12 +25,14 @@ a câmera no resgate (capinha lilás com estrela, rabo para cima, kart
 pendurado embaixo do avião).
 
 IMPORTANTE — semáforo: o motor procura no modelo o buffer cuja textura
-se chama "traffic_light.png" e troca a luz (vermelho/amarelo/verde)
-deslocando a textura. Por isso o semáforo é um buffer/material
-separado, com a textura em 3 painéis lado a lado (um para cada luz) e
-o UV da frente cobrindo só o primeiro terço. Se no primeiro build a
-luz não trocar, conferir no código do referee como ele desloca —
-pode ser preciso ajustar --traffic-uv (third|full).
+se chama "traffic_light.png" e troca a luz deslocando a textura na
+VERTICAL: Referee::selectReadySetGo(rsg) faz
+setTextureMatrix(buffer, {0, rsg*0.333}) (referee.cpp do STK).
+Por isso a textura tem 3 painéis EMPILHADOS (256x512 cada: vermelho
+aceso, amarelo aceso, verde aceso, de cima para baixo) e o UV da
+frente cobre u 0..1, v 0..1/3 — o offset do motor escolhe o painel.
+Painéis lado a lado (versão anterior) viravam retângulo liso no jogo:
+o offset vertical fatiava os painéis horizontais.
 
 IMPORTANTE — referee.xml: se --base-xml apontar para o referee.xml
 original (extraído do zip de assets), todos os atributos dele
@@ -506,11 +508,14 @@ def build_cat(traffic_uv='third'):
     rounded_box(m, (0, 0.38, -0.20), (0.36, 0.15, 0.54), 0.05, 'purple_deep')
     torus(m, (0, 0.38, 0.10), 0.07, 0.022, 'gold', normal=(0, 1, 0),
           seg=20, tseg=10)                # argola de cima
-    u1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
+    # UV cobre o painel de cima (v 0..1/3); o motor desloca
+    # v += rsg/3 e escolhe vermelho/amarelo/verde. Base v=1/3,
+    # topo v=0 (motor amostra row=v*altura).
+    v1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
     decal(m, [(-0.16, 0.462, -0.45), (0.16, 0.462, -0.45),
               (0.16, 0.462, 0.05), (-0.16, 0.462, 0.05)],
           None, outward=(0, 1, 0), mat=1,
-          uv_override=[(0.0, 1.0), (u1, 1.0), (u1, 0.0), (0.0, 0.0)])
+          uv_override=[(0.0, v1), (1.0, v1), (1.0, 0.0), (0.0, 0.0)])
 
     # ----- coleira vermelha + plaquinha dourada com L -----
     torus(m, (0, 0.04, 0.295), 0.235, 0.045, 'red',
@@ -683,30 +688,32 @@ def make_atlas(path):
 
 
 def make_traffic_light(path):
-    """3 paineis 256x512: vermelho | amarelo | verde aceso.
+    """3 paineis 256x512 EMPILHADOS: vermelho / amarelo / verde aceso.
 
     Caixa preta com moldura dourada/creme, viseiras e 3 luzes
     redondas GRANDES com brilho — legivel de longe na largada.
-    Motor amostra row=v*altura e desloca u por painel (third):
-    vermelho em cima, verde embaixo em todos os paineis.
+    O motor (Referee::selectReadySetGo) desloca a textura na
+    vertical, v += rsg*0.333, e amostra row=v*altura: painel 0
+    (topo da imagem) = ready/vermelho, 1 = set/amarelo,
+    2 = go/verde. Em cada painel, vermelho em cima e verde embaixo.
     """
     panel_w, panel_h = 256, 512
-    img = Image.new('RGB', (panel_w * 3, panel_h), (18, 16, 28))
+    img = Image.new('RGB', (panel_w, panel_h * 3), (18, 16, 28))
     lamps = [((255, 45, 45), (70, 18, 22)),
              ((255, 190, 30), (75, 55, 15)),
              ((45, 230, 110), (16, 65, 38))]
     for panel in range(3):
-        x0 = panel * panel_w
+        x0, y0 = 0, panel * panel_h
         d = ImageDraw.Draw(img, 'RGBA')
         # moldura dourada + caixa preta arredondada
-        d.rounded_rectangle([x0 + 4, 4, x0 + panel_w - 5, panel_h - 5],
+        d.rounded_rectangle([x0 + 4, y0 + 4, x0 + panel_w - 5, y0 + panel_h - 5],
                             radius=46, fill=(255, 205, 80),
                             outline=(120, 75, 10), width=4)
-        d.rounded_rectangle([x0 + 16, 16, x0 + panel_w - 17, panel_h - 17],
+        d.rounded_rectangle([x0 + 16, y0 + 16, x0 + panel_w - 17, y0 + panel_h - 17],
                             radius=38, fill=(22, 20, 34),
                             outline=(255, 244, 214), width=5)
         for i, (lit, dim) in enumerate(lamps):
-            cx, cy, r = x0 + panel_w // 2, 92 + i * 164, 70
+            cx, cy, r = x0 + panel_w // 2, y0 + 92 + i * 164, 70
             on = (i == panel)
             if on:  # halo de brilho atras da luz acesa
                 for gr, ga in ((92, 70), (82, 110)):
@@ -1028,7 +1035,9 @@ def build_cat_3d(out, traffic_uv='third'):
     # (0,38x0,58 centrada em z=0,05) virava um retangulo escuro
     # cobrindo o gato na camera do jogo (validacao 2026-12-13).
     hw, hh, y0, y1, cz = 0.17, 0.255, 1.50, 1.62, -0.36
-    dark_uv = ((0.02, 0.02),) * 4
+    # ponto preto da caixa, igual nos 3 paineis (o offset vertical
+    # do motor nao pode clarear as laterais da caixa)
+    dark_uv = ((0.09, 1.0 / 6.0),) * 4
     c = [(-hw, y0, cz - hh), (hw, y0, cz - hh), (hw, y0, cz + hh),
          (-hw, y0, cz + hh), (-hw, y1, cz - hh), (hw, y1, cz - hh),
          (hw, y1, cz + hh), (-hw, y1, cz + hh)]
@@ -1036,15 +1045,16 @@ def build_cat_3d(out, traffic_uv='third'):
                  (5, 1, 2, 6), (7, 6, 2, 3), (0, 1, 5, 4)):
         mesh.quad(*[c[i] for i in quad], 'traffic_light.png',
                   uvs=dark_uv)
-    u1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
+    v1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
     mesh.quad((-hw + 0.005, y1 + 0.002, cz - hh + 0.005),
               (hw - 0.005, y1 + 0.002, cz - hh + 0.005),
               (hw - 0.005, y1 + 0.002, cz + hh - 0.005),
               (-hw + 0.005, y1 + 0.002, cz + hh - 0.005),
               'traffic_light.png',
-              # motor amostra row=v*altura: base v=1, topo v=0
-              # (senao vermelho fica embaixo e verde em cima)
-              uvs=((0.0, 1.0), (u1, 1.0), (u1, 0.0), (0.0, 0.0)))
+              # painel de cima da textura empilhada: base v=1/3,
+              # topo v=0 (motor amostra row=v*altura e desloca
+              # v += rsg/3 p/ amarelo/verde; senao fatia o painel)
+              uvs=((0.0, v1), (1.0, v1), (1.0, 0.0), (0.0, 0.0)))
     stats = spmc.write_spm(mesh, os.path.join(out, 'leonardo.spm'))
     with open(os.path.join(out, 'leonardo.png'), 'wb') as f:
         f.write(png)
@@ -1107,7 +1117,7 @@ def main(argv=None):
     assert root.tag == 'referee' and root.get('model') == 'leonardo.spm'
     print('referee.xml bem-formado;', how)
     for fn, want in (('leonardo.png', (1024, 1024)),
-                     ('traffic_light.png', (768, 512))):
+                     ('traffic_light.png', (256, 1536))):
         got = Image.open(os.path.join(out, fn)).size
         assert got == want, (fn, got, want)
         print(fn, got, os.path.getsize(os.path.join(out, fn)), 'bytes')

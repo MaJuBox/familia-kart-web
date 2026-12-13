@@ -1,0 +1,20 @@
+{
+ "piloto": "mayra",
+ "origem": "mayra-makerworld.glb",
+ "triangulos": 24964,
+ "bbox_autoria": {
+  "min": [
+   -0.4281,
+   -0.4224,
+   -0.15
+  ],
+  "max": [
+   0.4281,
+   0.9855,
+   0.85
+  ]
+ },
+ "spm_bytes": 524568,
+ "png_bytes": 384682,
+ "gzip_bytes": 794977
+}

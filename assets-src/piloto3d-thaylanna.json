@@ -1,0 +1,20 @@
+{
+ "piloto": "thaylanna",
+ "origem": "thaylanna-makerworld.glb",
+ "triangulos": 33046,
+ "bbox_autoria": {
+  "min": [
+   -0.3775,
+   -0.2466,
+   -0.15
+  ],
+  "max": [
+   0.3775,
+   0.5755,
+   0.85
+  ]
+ },
+ "spm_bytes": 1047124,
+ "png_bytes": 419748,
+ "gzip_bytes": 1130933
+}

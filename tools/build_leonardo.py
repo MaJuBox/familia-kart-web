@@ -510,7 +510,7 @@ def build_cat(traffic_uv='third'):
     decal(m, [(-0.145, 0.462, -0.425), (0.145, 0.462, -0.425),
               (0.145, 0.462, 0.025), (-0.145, 0.462, 0.025)],
           None, outward=(0, 1, 0), mat=1,
-          uv_override=[(0.0, 0.0), (u1, 0.0), (u1, 1.0), (0.0, 1.0)])
+          uv_override=[(0.0, 1.0), (u1, 1.0), (u1, 0.0), (0.0, 0.0)])
 
     # ----- coleira vermelha + plaquinha dourada com L -----
     torus(m, (0, 0.04, 0.295), 0.235, 0.045, 'red',
@@ -941,7 +941,9 @@ def render(meshes, textures, path, size=900, azimuth=35, elevation=16):
         AH, AW = atlas.shape[:2]
         u = np.clip(uv[..., 0], 0, 0.9999)
         v = np.clip(uv[..., 1], 0, 0.9999)
-        tex = atlas[np.clip(((1 - v) * AH).astype(int), 0, AH - 1),
+        # Motor STK amostra row=v*altura (v=0 em cima, igual ao glTF);
+        # usar (1-v) aqui mascarava a inversao de textura no jogo.
+        tex = atlas[np.clip((v * AH).astype(int), 0, AH - 1),
                     np.clip((u * AW).astype(int), 0, AW - 1)]
         diff = np.clip(n @ key, 0, 1) * 0.78 + np.clip(n @ fill, 0, 1) * 0.28
         half = key + cam_dir
@@ -1001,8 +1003,11 @@ def build_cat_3d(out, traffic_uv='third'):
         mesh.tris.append((ps[0], ps[1], ps[2], t[3], t[4], t[5],
                           t[6], t[7], t[8], 'leonardo.png'))
     # semaforo: caixa escura + painel traffic_light.png na frente
-    # da helice (frente do modelo ~y=1,46), centro z=0,05.
-    hw, hh, y0, y1, cz = 0.19, 0.29, 1.44, 1.56, 0.05
+    # da helice (frente do modelo ~y=1,46). Pequeno e BAIXO (topo
+    # em z=-0,08, abaixo do nariz/cabine): a versao anterior
+    # (0,38x0,58 centrada em z=0,05) virava um retangulo escuro
+    # cobrindo o gato na camera do jogo (validacao 2026-12-13).
+    hw, hh, y0, y1, cz = 0.13, 0.20, 1.48, 1.58, -0.28
     dark_uv = ((0.02, 0.02),) * 4
     c = [(-hw, y0, cz - hh), (hw, y0, cz - hh), (hw, y0, cz + hh),
          (-hw, y0, cz + hh), (-hw, y1, cz - hh), (hw, y1, cz - hh),
@@ -1017,7 +1022,9 @@ def build_cat_3d(out, traffic_uv='third'):
               (hw - 0.02, y1 + 0.002, cz + hh - 0.02),
               (-hw + 0.02, y1 + 0.002, cz + hh - 0.02),
               'traffic_light.png',
-              uvs=((0.0, 0.0), (u1, 0.0), (u1, 1.0), (0.0, 1.0)))
+              # motor amostra row=v*altura: base v=1, topo v=0
+              # (senao vermelho fica embaixo e verde em cima)
+              uvs=((0.0, 1.0), (u1, 1.0), (u1, 0.0), (0.0, 0.0)))
     stats = spmc.write_spm(mesh, os.path.join(out, 'leonardo.spm'))
     with open(os.path.join(out, 'leonardo.png'), 'wb') as f:
         f.write(png)

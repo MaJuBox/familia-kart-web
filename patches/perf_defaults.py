@@ -32,6 +32,11 @@ CHANGES = [
     # texturas HD: ligado -> desligado (assets já são LQ 256px)
     ("IntUserConfigParam(1, \"enable_high_definition_textures\"",
      "IntUserConfigParam(0, \"enable_high_definition_textures\""),
+    # teto de textura com HD desligado: 512 -> 1024 (pilotos 3D
+    # MakerWorld têm atlas fragmentado; 512 manchava na prévia).
+    # Assets LQ do cenário são 256px e não mudam.
+    ("IntUserConfigParam(512, \"max_texture_size\"",
+     "IntUserConfigParam(1024, \"max_texture_size\""),
     # luzes dinâmicas: ligado -> desligado (custo por pixel no WebGL)
     ("BoolUserConfigParam(true, \"enable_dynamic_lights\"",
      "BoolUserConfigParam(false, \"enable_dynamic_lights\""),

@@ -112,3 +112,33 @@ repo sem uso (push por texto não apaga arquivo; limpar depois).
    quando os GLBs chegarem; carro 3D próprio vai exigir trocar a
    carroceria padrão pela malha do carro (rodas separadas).
 5. Publicar só manual `publish=true`, como sempre.
+
+## Correções 2026-12-12 (noite, prints da Mayra)
+
+- **Textura pontilhada/manchada**: causas — teto
+  `max_texture_size=512` do motor com HD desligado + atlas do
+  Tripo fragmentado em ilhas minúsculas com fundo ruidoso
+  (mipmap mistura cor errada). Correção: textura **1024 JPG q88
+  com ilhas dilatadas** (`dilate_texture` em
+  `tools/build_pilotos3d.py`: fora da cobertura UV recebe a cor
+  da borda mais próxima) e teto de textura **1024** em
+  `patches/perf_defaults.py` (cenário LQ 256px não muda).
+  Assets viram `piloto3d-<pid>.jpg.b64` (os `.png.b64` saem).
+  Texturas dos 5: 1,91 MiB gzip (PNG 512) → **~1,0 MiB** (JPG
+  1024 dilatado); pastas dos 5: **4,57 MiB gzip** no total.
+- **Cor da carroceria por piloto**: pixels vermelhos de
+  `tuxkart.png`/`engine.png` recoloridos na geração para a cor
+  de cada piloto (Lunna lilás, Mayra rosa, Júnior vinho,
+  Thaylanna roxo, Thaynna rosa/creme), preservando
+  luminosidade. Sem depender de colorization do motor.
+- **Habilidades iguais e fortes** (`patches/kart_stats.py`,
+  tipo `familia` em `data/kart_characteristics.xml`, aplicado
+  no workflow): power *1.0 (950), max-speed *1.04 (26 m/s),
+  mass *0.72 (252 kg), nitro engine-force *0.9/consumption
+  *1.1, curva do medium. Todos os 5 com `type="familia"`.
+- **Turbo secreto do Júnior** (`patches/junior_turbo.py`, patch
+  C++ mínimo em `Kart::updateEnginePowerAndBrakes`): velocidade
+  normal igual às outras; apertar acelerar (seta ↑) 5 vezes em
+  janela curta ativa +4 m/s e força extra por ~60 s, renovável,
+  **sem nada na tela**. Risco: compila às cegas (âncora exata +
+  API pública existente; validar no build e jogando).

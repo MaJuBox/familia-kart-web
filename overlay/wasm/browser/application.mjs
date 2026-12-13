@@ -301,7 +301,7 @@ function fail(message, userText) {
   const idle = surface.querySelector('.game-idle');
   if (idle) idle.hidden = false;
   window.applicationResult = { ok: false, error: message };
-  fullscreenButton.disabled = true;
+  if (fullscreenButton) fullscreenButton.disabled = true;
 }
 retryButton?.addEventListener('click', () => location.reload());
 // Erro de JavaScript fora do motor (worker, WebGL, memória) não pode
@@ -379,10 +379,15 @@ window.applicationResult = null;
 startButton.addEventListener('click', async () => {
   startButton.disabled = true;
   resetWatchdog();
-  // Phones race in landscape fullscreen; needs this click, so it goes first.
-  if (touchScreen) {
-    surface.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
-  }
+  // Página mínima (só o Jogar): a tela do jogo nasce escondida e o
+  // clique abre em fullscreen em qualquer aparelho. Precisa ser
+  // neste gesto do usuário, então vai primeiro; se o navegador
+  // negar o fullscreen, o jogo abre na página mesmo.
+  surface.hidden = false;
+  try {
+    await surface.requestFullscreen();
+    if (touchScreen) await screen.orientation?.lock?.('landscape').catch(() => {});
+  } catch { /* sem fullscreen: segue na página */ }
   surface.querySelector('.game-idle').hidden = true;
   if (errorBox) errorBox.hidden = true;
   status.textContent = 'Carregando… já já a corrida começa! 🏁';
@@ -406,8 +411,9 @@ startButton.addEventListener('click', async () => {
     // o marcador que o watchdog exige como prova de que abriu.
     arguments: ['--screensize=1280x720', '--windowed', '--log=nocolor',
       '--debug=gui',
-      // Seleção do piloto da página (index.html): piloto
-      // pré-selecionado na tela de karts do jogo (--kart do motor).
+      // Piloto pré-selecionado na tela de karts do jogo (--kart do
+      // motor): o último salvo ou a Lunna. A página não tem mais
+      // seleção — troca-se de piloto dentro do jogo.
       // Carros da família entram depois; por enquanto cada piloto
       // corre no carrinho padrão do jogo (pasta = id do piloto).
       ...(() => {
@@ -465,8 +471,8 @@ startButton.addEventListener('click', async () => {
       // NUNCA é sucesso — motor morto também fica em silêncio.
       status.textContent = 'Abrindo o jogo… na primeira vez pode levar 1 a 2 minutos 💜';
       showLoading('Abrindo o jogo… na primeira vez pode levar 1 a 2 minutos. Não feche a página 💜');
-      fullscreenButton.disabled = false;
-      closeButton.disabled = false;
+      if (fullscreenButton) fullscreenButton.disabled = false;
+      if (closeButton) closeButton.disabled = false;
       canvas.focus();
       setInterval(() => saveConfig(module), 5000);
       startWatchdog();
@@ -484,7 +490,7 @@ startButton.addEventListener('click', async () => {
   }
 });
 
-fullscreenButton.addEventListener('click', async () => {
+fullscreenButton?.addEventListener('click', async () => {
   try {
     await surface.requestFullscreen();
     if (touchScreen) await screen.orientation?.lock?.('landscape').catch(() => {});
@@ -493,7 +499,7 @@ fullscreenButton.addEventListener('click', async () => {
   catch (error) { status.textContent = `Não consegui abrir em tela cheia: ${error.message}`; }
 });
 // The engine cannot be restarted in place; save the settings and reload.
-closeButton.addEventListener('click', () => {
+closeButton?.addEventListener('click', () => {
   closeButton.disabled = true;
   status.textContent = 'Fechando…';
   const module = window.Module;

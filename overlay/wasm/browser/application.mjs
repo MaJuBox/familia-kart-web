@@ -376,18 +376,38 @@ if (/Apple/.test(navigator.vendor)) {
 canvas.addEventListener('pointerdown', () => canvas.focus());
 window.applicationResult = null;
 
+// Fullscreen no elemento do jogo, chamado SINCRONAMENTE no gesto do
+// clique (await antes pode perder a ativação do usuário e o navegador
+// nega — foi o que a validação viu). Fallbacks: sem navigationUI,
+// prefixo webkit, e o layout body.playing ocupando a tela mesmo sem
+// fullscreen de verdade.
+function enterFullscreen() {
+  try {
+    const p = surface.requestFullscreen?.({ navigationUI: 'hide' }) ??
+      surface.webkitRequestFullscreen?.();
+    p?.catch?.(() => {
+      try { surface.requestFullscreen?.()?.catch?.(() => {}); } catch { /* fica no layout tela-cheia */ }
+    });
+  } catch {
+    try { surface.requestFullscreen?.()?.catch?.(() => {}); } catch { /* idem */ }
+  }
+  if (touchScreen) screen.orientation?.lock?.('landscape').catch(() => {});
+}
+// Se sair do fullscreen (Esc), tocar/clicar no jogo tenta de novo.
+surface.addEventListener('pointerdown', () => {
+  if (document.body.classList.contains('playing') && !document.fullscreenElement)
+    enterFullscreen();
+});
+
 startButton.addEventListener('click', async () => {
   startButton.disabled = true;
   resetWatchdog();
-  // Página mínima (só o Jogar): a tela do jogo nasce escondida e o
-  // clique abre em fullscreen em qualquer aparelho. Precisa ser
-  // neste gesto do usuário, então vai primeiro; se o navegador
-  // negar o fullscreen, o jogo abre na página mesmo.
+  // Esconde cabeçalho/botão/rodapé e ocupa a tela já no clique,
+  // antes de qualquer await; fullscreen logo em seguida, ainda
+  // dentro do gesto do usuário.
   surface.hidden = false;
-  try {
-    await surface.requestFullscreen();
-    if (touchScreen) await screen.orientation?.lock?.('landscape').catch(() => {});
-  } catch { /* sem fullscreen: segue na página */ }
+  document.body.classList.add('playing');
+  enterFullscreen();
   surface.querySelector('.game-idle').hidden = true;
   if (errorBox) errorBox.hidden = true;
   status.textContent = 'Carregando… já já a corrida começa! 🏁';
@@ -490,13 +510,9 @@ startButton.addEventListener('click', async () => {
   }
 });
 
-fullscreenButton?.addEventListener('click', async () => {
-  try {
-    await surface.requestFullscreen();
-    if (touchScreen) await screen.orientation?.lock?.('landscape').catch(() => {});
-    canvas.focus();
-  }
-  catch (error) { status.textContent = `Não consegui abrir em tela cheia: ${error.message}`; }
+fullscreenButton?.addEventListener('click', () => {
+  enterFullscreen();
+  canvas.focus();
 });
 // The engine cannot be restarted in place; save the settings and reload.
 closeButton?.addEventListener('click', () => {

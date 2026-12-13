@@ -90,6 +90,21 @@
   #canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #150833; }
   #game-surface:fullscreen { display: flex; align-items: center; justify-content: center; border-radius: 0; }
   #game-surface:fullscreen #canvas { width: min(100vw, 177.78vh); height: min(100vh, 56.25vw); }
+  /* Ao iniciar: some cabeçalho/botão/controles/rodapé e o jogo ocupa a
+     tela inteira MESMO se o navegador negar o fullscreen de verdade. */
+  body.playing { overflow: hidden; }
+  body.playing main { max-width: none; padding: 0; gap: 0; min-height: 100dvh; }
+  body.playing .logo, body.playing #start, body.playing #status,
+  body.playing .controles, body.playing footer { display: none !important; }
+  body.playing #game-surface {
+    position: fixed; inset: 0; width: 100dvw; height: 100dvh;
+    border: 0; border-radius: 0; box-shadow: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  body.playing #canvas {
+    width: min(100dvw, 177.78dvh); height: min(100dvh, 56.25dvw);
+    aspect-ratio: auto;
+  }
   .game-idle, #loading {
     position: absolute; inset: 0; display: flex; align-items: center;
     justify-content: center; flex-direction: column; text-align: center; padding: 24px;

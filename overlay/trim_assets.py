@@ -5,7 +5,7 @@ Uso: python3 trim_assets.py <pasta-data-staged> [--dry-run]
 
 Roda dentro do wasm/package.sh, depois do overlay extra-assets (e do
 overlay-extra) e antes do file_packager. Mantém só: 5 pistas, karts da
-família + 25 combos piloto×kart (se gerados) + 4 AI clássicos,
+família (pilotos 3D no kart padrão do jogo) + 4 AI clássicos,
 músicas do menu/temas, traduções pt_BR+en,
 skin classic+common. Reescreve o grand prix para uma "Copa da Família"
 só com pistas mantidas.
@@ -29,11 +29,12 @@ import os, re, shutil, sys
 
 KEEP_TRACKS = ["snowtuxpeak", "sandtrack", "hacienda", "scotland", "lighthouse"]
 FAMILY_KARTS = ["lunna", "mayra", "junior", "thaylanna", "thaynna"]
-# Combos piloto×kart pré-compostos (tools/build_combos.py): a seleção
-# em 2 fases filtra por grupo piloto-<id> (docs/SELECAO-PILOTO-CARRO.md).
-FAMILY_COMBOS = [f"{p}_{k}" for p in FAMILY_KARTS for k in FAMILY_KARTS if p != k]  # proprio carro = pasta <piloto>
+# Sem combos piloto×carro por enquanto (ordem da Mayra 2026-12-12:
+# pilotos 3D no carrinho padrão do jogo; carros da família amanhã).
+# As pastas <piloto>_<carro> antigas, se existirem no stage, são
+# podadas como qualquer kart não mantido.
 CLASSIC_KARTS = ["tux", "suzanne", "puffy", "amanda"]  # AI baratos
-KEEP_KARTS = set(FAMILY_KARTS + FAMILY_COMBOS + CLASSIC_KARTS)
+KEEP_KARTS = set(FAMILY_KARTS + CLASSIC_KARTS)
 # Músicas mantidas, lista explícita (conferida no stk_config.xml local
 # e nas pistas mantidas). A poda antiga era só por "hint" no nome e
 # apagava main_theme/kart_grand_prix/race_summary (menu, padrão e
@@ -151,8 +152,6 @@ def family_karts_in_main_group(data, dry):
     da fase 2 da seleção piloto→kart. A aba "All" já vem primeiro e
     o kart padrão é a Lunna (patch de menu), isto é o reforço."""
     grupos = {kart: "standard familia" for kart in FAMILY_KARTS}
-    for combo in FAMILY_COMBOS:
-        grupos[combo] = f"standard familia piloto-{combo.split('_')[0]}"
     for kart, grupo in grupos.items():
         xml = os.path.join(data, "karts", kart, "kart.xml")
         if not os.path.isfile(xml):
@@ -218,7 +217,7 @@ def verify(data):
                  if os.path.isdir(os.path.join(tracks_dir, e))]
         if extra:
             errors.append(f"pistas não podadas sobraram: {extra}")
-    for kart in ["lunna"] + CLASSIC_KARTS:
+    for kart in FAMILY_KARTS + CLASSIC_KARTS:
         if not os.path.isfile(os.path.join(data, "karts", kart, "kart.xml")):
             errors.append(f"kart essencial ausente: karts/{kart}/kart.xml")
     karts_dir = os.path.join(data, "karts")
@@ -227,15 +226,9 @@ def verify(data):
                  if os.path.isdir(os.path.join(karts_dir, e))]
         if extra:
             errors.append(f"karts não podados sobraram: {extra}")
-        # Combo parcial é pior que combo nenhum: a fase 2 da seleção
-        # mostraria buraco. Ou os 20 combos + 5 próprios, ou nenhum.
-        presentes = [c for c in FAMILY_COMBOS
-                     if os.path.isfile(os.path.join(
-                         karts_dir, c, "kart.xml"))]
-        if presentes and len(presentes) != len(FAMILY_COMBOS):
-            faltando = [c for c in FAMILY_COMBOS if c not in presentes]
-            errors.append(f"combos piloto×kart incompletos: "
-                          f"{len(presentes)}/20, faltam {faltando}")
+        # Combos piloto×carro saíram por enquanto: pasta de combo
+        # sobrevivente é erro de poda (o assert de extras acima já
+        # pega, porque combo não está em KEEP_KARTS).
     gp = os.path.join(data, "grandprix", GP_ID + ".grandprix")
     if not os.path.isfile(gp):
         errors.append(f"Copa da Família ausente: grandprix/{GP_ID}.grandprix")

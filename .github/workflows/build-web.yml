@@ -109,6 +109,8 @@ jobs:
           cp -r overlay/. upstream/
           python3 patches/perf_defaults.py upstream/src/config/user_config.hpp
           python3 patches/menu_cleanup.py upstream
+          python3 patches/kart_stats.py upstream/data/kart_characteristics.xml
+          python3 patches/junior_turbo.py upstream/src/karts/kart.cpp
 
       - name: Imagem da toolchain (Emscripten fixado do port)
         run: docker build -t stk-wasm:toolchain upstream/wasm

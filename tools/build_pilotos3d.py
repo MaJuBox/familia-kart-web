@@ -96,10 +96,11 @@ BASE_KART = 'tux'   # kart padrão do jogo usado como carroceria
 # ilhas minúsculas e o fundo entre ilhas é ruído (cabelo), então o
 # mipmap mistura cor errada nas bordas. Correção: textura 1024 em
 # PNG 1024 quantizado (256 cores) com as ilhas DILATADAS: pixels fora
-# ATENCAO formato: JPG sai com V invertido no motor (piloto
-# camuflado preto/laranja/vermelho, print da Mayra build #31;
-# render local flipV reproduz o defeito). PNG e o formato provado
-# no motor (sprites/kart). Nao voltar para JPG sem testar no jogo.
+# ATENCAO V: a camuflagem (build #31 JPG e depois PNG) nao era o
+# formato: o motor amostra v=0 em CIMA e o glb_to_spm invertia o
+# v (1-v). Corrigido na origem 2026-12-13 (ver glb_to_spm.py);
+# render de prova: previa-junior-v-prova.png. PNG mantido por
+# tamanho/qualidade ja validados.
 # da cobertura UV recebem a cor da ilha mais próxima, e o mipmap
 # passa a misturar cor parecida em vez de ruído.
 TEXTURE_PX = 1024
@@ -114,7 +115,7 @@ def dilate_texture(img, mesh):
     mask_img = Image.new('L', (size, size), 0)
     draw = ImageDraw.Draw(mask_img)
     for tri in mesh.tris:
-        draw.polygon([(tri[6 + i][0] * size, (1 - tri[6 + i][1]) * size)
+        draw.polygon([(tri[6 + i][0] * size, tri[6 + i][1] * size)  # v=0 em cima
                       for i in range(3)], fill=255)
     filled = np.asarray(mask_img) > 0
     arr = np.asarray(img.convert('RGB')).astype(np.float32)

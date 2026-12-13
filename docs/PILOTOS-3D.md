@@ -157,3 +157,14 @@ repo sem uso (push por texto não apaga arquivo; limpar depois).
   `piloto3d-<pid>.png`), repreparada dos GLBs originais.
   Pastas dos 5: 4,57 → **6,05 MiB gzip** (pacote ~57,5 MiB,
   teto 70). Não voltar para JPG sem testar no jogo.
+
+## Correção V (2026-12-13): motor amostra v=0 em cima
+
+A camuflagem persistiu com PNG: não era formato. O motor STK
+amostra linha = v*altura (v=0 em cima, igual ao glTF) e o
+`glb_to_spm.py` invertia o v (`1-v`); o render local amostrando
+`(1-v)` mascarava. Prova: `previa-junior-v-prova.png` (painel
+row=v reproduz a camuflagem do jogo). Correção na origem: não
+inverter no conversor + máscara de dilatação com row=v; assets
+dos 5 pilotos e do Leonardo com v desinvertido no SPM. Render
+amostrando como o jogo: `previa-v-corrigido-6.png`, todos limpos.

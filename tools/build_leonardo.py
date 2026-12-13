@@ -957,6 +957,81 @@ def render(meshes, textures, path, size=900, azimuth=35, elevation=16):
     return out
 
 
+
+# ------------------------------------------------- Leonardo 3D (MakerWorld)
+# Modelo gerado pela Mayra no MakerWorld Aimia (Gato.glb, chegou
+# 2026-12-13): gato branco adulto de olhos azuis pilotando aviao
+# lilas/rosa com helice — ja inclui o aviao, nao precisa do
+# procedural. Preparado localmente (simplify + glb_to_spm --textura
+# 1024 PNG; NUNCA JPG, que sai com V invertido no motor) e guardado
+# em assets-src/leonardo3d.spm.b64 + .png.b64 (texto, sem binario no
+# git), igual aos piloto3d-*. Se os assets existirem, o referee usa
+# o 3D; senao, cai para o procedural acima. O semaforo continua
+# sendo o buffer traffic_light.png do motor, montado na frente da
+# helice, abaixo do rosto do gato.
+LEO3D_SCALE = 1.9          # altura total ~1,9 m (procedural: ~2,1)
+LEO3D_OFFSET = (0.0, 0.0, -0.95)   # origem no centro, como o procedural
+
+
+def build_cat_3d(out, traffic_uv='third'):
+    """Referee 3D a partir de assets-src/leonardo3d.* ou None."""
+    import base64
+    import io
+    import tempfile
+    here = os.path.dirname(os.path.abspath(__file__))
+    assets = os.path.join(here, '..', 'assets-src')
+    spm_b64 = os.path.join(assets, 'leonardo3d.spm.b64')
+    png_b64 = os.path.join(assets, 'leonardo3d.png.b64')
+    if not (os.path.isfile(spm_b64) and os.path.isfile(png_b64)):
+        return None
+    sys.path.insert(0, here)
+    import spm_common as spmc
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'leonardo3d.spm')
+        with open(path, 'wb') as f:
+            f.write(base64.decodebytes(open(spm_b64, 'rb').read()))
+        src = spmc.read_spm(path, full=True)['mesh']
+    png = base64.decodebytes(open(png_b64, 'rb').read())
+    assert png[:4] == b'\x89PNG', 'textura do Leonardo tem que ser PNG'
+    mesh = spmc.Mesh()
+    ox, oy, oz = LEO3D_OFFSET
+    for t in src.tris:
+        ps = [(p[0] * LEO3D_SCALE + ox, p[1] * LEO3D_SCALE + oy,
+               p[2] * LEO3D_SCALE + oz) for p in t[0:3]]
+        mesh.tris.append((ps[0], ps[1], ps[2], t[3], t[4], t[5],
+                          t[6], t[7], t[8], 'leonardo.png'))
+    # semaforo: caixa escura + painel traffic_light.png na frente
+    # da helice (frente do modelo ~y=1,46), centro z=0,05.
+    hw, hh, y0, y1, cz = 0.19, 0.29, 1.44, 1.56, 0.05
+    dark_uv = ((0.02, 0.02),) * 4
+    c = [(-hw, y0, cz - hh), (hw, y0, cz - hh), (hw, y0, cz + hh),
+         (-hw, y0, cz + hh), (-hw, y1, cz - hh), (hw, y1, cz - hh),
+         (hw, y1, cz + hh), (-hw, y1, cz + hh)]
+    for quad in ((4, 5, 6, 7), (1, 0, 3, 2), (0, 4, 7, 3),
+                 (5, 1, 2, 6), (7, 6, 2, 3), (0, 1, 5, 4)):
+        mesh.quad(*[c[i] for i in quad], 'traffic_light.png',
+                  uvs=dark_uv)
+    u1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
+    mesh.quad((-hw + 0.02, y1 + 0.002, cz - hh + 0.02),
+              (hw - 0.02, y1 + 0.002, cz - hh + 0.02),
+              (hw - 0.02, y1 + 0.002, cz + hh - 0.02),
+              (-hw + 0.02, y1 + 0.002, cz + hh - 0.02),
+              'traffic_light.png',
+              uvs=((0.0, 0.0), (u1, 0.0), (u1, 1.0), (0.0, 1.0)))
+    stats = spmc.write_spm(mesh, os.path.join(out, 'leonardo.spm'))
+    with open(os.path.join(out, 'leonardo.png'), 'wb') as f:
+        f.write(png)
+    atlas = Image.open(io.BytesIO(png)).convert('RGB')
+    # malha de previa no formato do render() (material = indice)
+    cat = Mesh()
+    cat.tris = [t[:9] + (0 if t[9] == 'leonardo.png' else 1,)
+                for t in mesh.tris]
+    print('Leonardo 3D MakerWorld: %d tris, bbox autoria %s'
+          % (stats['triangles'],
+             tuple(tuple(round(v, 2) for v in b)
+                   for b in stats['bbox_author'])))
+    return cat, atlas, stats['bytes']
+
 # ---------------------------------------------------------------- main
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
@@ -976,15 +1051,20 @@ def main(argv=None):
 
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
-    cat = build_cat(traffic_uv=args.traffic_uv)
-    atlas = make_atlas(os.path.join(out, 'leonardo.png'))
     traffic = make_traffic_light(os.path.join(out, 'traffic_light.png'))
-    stats, nbytes = write_spm(cat, os.path.join(out, 'leonardo.spm'))
+    got3d = build_cat_3d(out, traffic_uv=args.traffic_uv)
+    if got3d is not None:
+        cat, atlas, nbytes = got3d
+    else:
+        cat = build_cat(traffic_uv=args.traffic_uv)
+        atlas = make_atlas(os.path.join(out, 'leonardo.png'))
+        stats, nbytes = write_spm(cat, os.path.join(out, 'leonardo.spm'))
     how = write_referee_xml(os.path.join(out, 'referee.xml'), args.base_xml)
     with open(os.path.join(out, 'licenses.txt'), 'w', encoding='utf-8') as f:
         f.write('Leonardo, o gato resgatador do Familia Kart.\n'
-                'Modelo, texturas e semaforo gerados por script '
-                '(tools/build_leonardo.py) para a Mayra.\n'
+                'Modelo 3D gerado pela Mayra no MakerWorld Aimia; '
+                'semaforo e montagem por script '
+                '(tools/build_leonardo.py).\n'
                 'Livre para usar e modificar. O jogo e baseado no '
                 'SuperTuxKart (GPLv3), sem afiliacao.\n')
 

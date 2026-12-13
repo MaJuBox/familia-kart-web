@@ -1,0 +1,21 @@
+{
+ "modelo": "leonardo",
+ "origem": "leonardo-makerworld.glb (Gato.glb, MakerWorld Aimia, gerado pela Mayra)",
+ "contem": "gato branco adulto de olhos azuis pilotando aviao lilas/rosa com helice, asas, rodas",
+ "triangulos": 24918,
+ "bbox_autoria": [
+  [
+   -0.7199204564094543,
+   -0.7700393199920654,
+   0.0
+  ],
+  [
+   0.7199204564094543,
+   0.7700393199920654,
+   1.0
+  ]
+ ],
+ "spm_bytes": 596128,
+ "png_bytes": 441645,
+ "gzip_bytes": 869544
+}

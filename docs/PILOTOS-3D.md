@@ -142,3 +142,18 @@ repo sem uso (push por texto não apaga arquivo; limpar depois).
   janela curta ativa +4 m/s e força extra por ~60 s, renovável,
   **sem nada na tela**. Risco: compila às cegas (âncora exata +
   API pública existente; validar no build e jogando).
+
+## Correção textura Júnior camuflada (build #31)
+
+- Sintoma: Júnior preto/laranja/vermelho camuflado no jogo, mesmo
+  com textura 1024 dilatada; render local limpo em qualquer mip
+  (1024→128). Render local com **V invertido** reproduz o defeito
+  exatamente (`previa-textura-junior-causa-png.png`): o motor
+  amostra a textura **JPG** com V invertido em relação ao PNG
+  (formato provado nos sprites/kart). UV fora de [0,1]: não
+  (min 0, max 1); material/arquivo: conferidos; dilatação: ok.
+- Correção: textura **PNG 1024 quantizado 256 cores** dilatada
+  para os 5 (`piloto3d-<pid>.png.b64`, material
+  `piloto3d-<pid>.png`), repreparada dos GLBs originais.
+  Pastas dos 5: 4,57 → **6,05 MiB gzip** (pacote ~57,5 MiB,
+  teto 70). Não voltar para JPG sem testar no jogo.

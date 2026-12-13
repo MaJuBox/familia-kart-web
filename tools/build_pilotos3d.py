@@ -25,9 +25,9 @@ carrinhos do jogo mesmo sem ser os nossos por enquanto". Ou seja:
 Fonte dos pilotos (local, NÃO vai para o git): GLBs de ~140 MB em
 ~/workspace/familia-kart-web/modelos/<pid>-makerworld.glb. O modo
 --preparar simplifica (gltf-transform, preserva UV), converte para
-SPM+textura 1024 dilatada em JPG (glb_to_spm.py --tipo piloto
+SPM+textura 1024 dilatada em PNG quantizado (glb_to_spm.py --tipo piloto
 --tris 0; ver dilate_texture) e grava em
-assets-src/piloto3d-<pid>.spm.b64 + .jpg.b64 + .json (texto, sem
+assets-src/piloto3d-<pid>.spm.b64 + .png.b64 + .json (texto, sem
 binário no git; ~1 MiB gzip por piloto). Rodar localmente quando
 chegar modelo novo (Thaynna/Leonardo/carros amanhã é só plugar:
 --preparar de novo e o --gerar passa a usar o 3D dela sozinho).
@@ -95,11 +95,15 @@ BASE_KART = 'tux'   # kart padrão do jogo usado como carroceria
 # sobe o teto para 1024); (2) o atlas do Tripo é fragmentado em
 # ilhas minúsculas e o fundo entre ilhas é ruído (cabelo), então o
 # mipmap mistura cor errada nas bordas. Correção: textura 1024 em
-# JPG q88 (menor que o PNG 512) com as ilhas DILATADAS: pixels fora
+# PNG 1024 quantizado (256 cores) com as ilhas DILATADAS: pixels fora
+# ATENCAO formato: JPG sai com V invertido no motor (piloto
+# camuflado preto/laranja/vermelho, print da Mayra build #31;
+# render local flipV reproduz o defeito). PNG e o formato provado
+# no motor (sprites/kart). Nao voltar para JPG sem testar no jogo.
 # da cobertura UV recebem a cor da ilha mais próxima, e o mipmap
 # passa a misturar cor parecida em vez de ruído.
 TEXTURE_PX = 1024
-TEXTURE_JPG_QUALITY = 88
+TEXTURE_PNG_COLORS = 256
 
 
 def dilate_texture(img, mesh):
@@ -190,13 +194,13 @@ def preparar(modelos_dir):
             mesh = spm.read_spm(spm_path, full=True)['mesh']
             tex = dilate_texture(Image.open(png_path), mesh)
             buf = io.BytesIO()
-            tex.save(buf, 'JPEG', quality=TEXTURE_JPG_QUALITY)
+            tex.quantize(TEXTURE_PNG_COLORS, method=Image.MEDIANCUT).save(buf, 'PNG', optimize=True)
             png_data = buf.getvalue()
         os.makedirs(ASSETS_SRC, exist_ok=True)
-        stale = os.path.join(ASSETS_SRC, f'piloto3d-{pid}.png.b64')
+        stale = os.path.join(ASSETS_SRC, f'piloto3d-{pid}.jpg.b64')
         if os.path.isfile(stale):
-            os.remove(stale)   # formato antigo (PNG 512)
-        for suffix, data in (('spm', spm_data), ('jpg', png_data)):
+            os.remove(stale)   # formato antigo (JPG, V invertido no motor)
+        for suffix, data in (('spm', spm_data), ('png', png_data)):
             with open(os.path.join(
                     ASSETS_SRC, f'piloto3d-{pid}.{suffix}.b64'), 'w') as f:
                 f.write(base64.encodebytes(data).decode())
@@ -206,7 +210,7 @@ def preparar(modelos_dir):
             'triangulos': meta['triangulos_depois'],
             'bbox_autoria': meta['bbox_autoria'],
             'spm_bytes': len(spm_data),
-            'jpg_bytes': len(png_data),
+            'png_bytes': len(png_data),
             'gzip_bytes': len(gzip.compress(spm_data)) +
                           len(gzip.compress(png_data)),
         }
@@ -215,7 +219,7 @@ def preparar(modelos_dir):
             json.dump(info, f, ensure_ascii=False, indent=1)
         total_gz += info['gzip_bytes']
         print(f"{pid} ({nome}): {info['triangulos']} tris, "
-              f"SPM {len(spm_data)//1024} KiB + textura JPG "
+              f"SPM {len(spm_data)//1024} KiB + textura PNG "
               f"{len(png_data)//1024} KiB, gzip "
               f"{info['gzip_bytes']/1048576:.2f} MiB, b64 no git "
               f"{(len(spm_data)+len(png_data))*4//3//1024} KiB")
@@ -226,7 +230,7 @@ def load_piloto3d(pid):
     """(Mesh do piloto com origem no quadril, bytes da textura) ou
     None se o modelo 3D desse piloto ainda não chegou."""
     spm_b64 = os.path.join(ASSETS_SRC, f'piloto3d-{pid}.spm.b64')
-    png_b64 = os.path.join(ASSETS_SRC, f'piloto3d-{pid}.jpg.b64')
+    png_b64 = os.path.join(ASSETS_SRC, f'piloto3d-{pid}.png.b64')
     if not (os.path.isfile(spm_b64) and os.path.isfile(png_b64)):
         return None
     with tempfile.TemporaryDirectory() as tmp:
@@ -442,7 +446,7 @@ MATERIALS_3D = '''<?xml version="1.0" encoding="utf-8"?>
   <material name="engine.png" gloss-map="engine_gloss.png" colorizable="Y" colorization-factor="0.00"/>
   <material name="tuxkart.png" gloss-map="tuxkart_gloss.png" colorizable="Y" colorization-factor="0.00"/>
   <material name="wheel.png" gloss-map="wheel_gloss.png"/>
-  <material name="piloto3d-{pid}.jpg"/>
+  <material name="piloto3d-{pid}.png"/>
 </materials>
 '''
 MATERIALS_SPRITE = '''<?xml version="1.0" encoding="utf-8"?>
@@ -473,10 +477,10 @@ def gerar_kart(destino, pid, base_mesh, base_files):
     if piloto3d is not None:
         pilot_mesh, png = piloto3d
         scale, seat = PILOT_FIT.get(pid, (PILOT_SCALE, PILOT_SEAT))
-        pilot_mesh.tris = [t[:9] + (f'piloto3d-{pid}.jpg',)
+        pilot_mesh.tris = [t[:9] + (f'piloto3d-{pid}.png',)
                            for t in pilot_mesh.tris]
         mesh.extend(transform(pilot_mesh, scale, seat))
-        with open(os.path.join(pasta, f'piloto3d-{pid}.jpg'), 'wb') as f:
+        with open(os.path.join(pasta, f'piloto3d-{pid}.png'), 'wb') as f:
             f.write(png)
         materials = MATERIALS_3D.format(pid=pid)
         tipo = '3D MakerWorld'
@@ -541,7 +545,7 @@ def self_test(assets_zip=None):
         if loaded is not None:
             mesh, png = loaded
             assert mesh.tris, pid
-            assert png[:2] == b'\xff\xd8', pid   # JPEG
+            assert png[:4] == b'\x89PNG', pid   # PNG (JPG inverte V no motor)
             prontos.append(pid)
     print('pilotos 3D preparados em assets-src:', prontos)
     assert len(prontos) >= 4, prontos
@@ -559,7 +563,7 @@ def self_test(assets_zip=None):
                     assert os.path.isfile(os.path.join(pasta, f)), (pid, f)
                 tex = {m[0] for m in info['materials']}
                 assert 'tux_body.png' not in tex, (pid, tex)
-                esperado = (f'piloto3d-{pid}.jpg' if pid in prontos
+                esperado = (f'piloto3d-{pid}.png' if pid in prontos
                             else f'piloto-{pid}.png')
                 assert esperado in tex, (pid, tex)
             print('self-test ok: 5 pastas, carroceria padrão sem o '

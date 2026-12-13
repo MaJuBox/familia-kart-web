@@ -1041,20 +1041,32 @@ def build_cat_3d(out, traffic_uv='third'):
     c = [(-hw, y0, cz - hh), (hw, y0, cz - hh), (hw, y0, cz + hh),
          (-hw, y0, cz + hh), (-hw, y1, cz - hh), (hw, y1, cz - hh),
          (hw, y1, cz + hh), (-hw, y1, cz + hh)]
-    for quad in ((4, 5, 6, 7), (1, 0, 3, 2), (0, 4, 7, 3),
-                 (5, 1, 2, 6), (7, 6, 2, 3), (0, 1, 5, 4)):
+    # WINDING (validacao 2026-12-13): a frente do modelo e +y (nariz/
+    # helice) e e essa face que os karts veem na largada (referee
+    # gira 180). O quad antigo do painel (inf-esq, inf-dir, sup-dir,
+    # sup-esq) tem normal -y em coords de autoria: o motor descartava
+    # o painel (backface culling) e a caixa (tambem com winding para
+    # dentro) mostrava so a face interna do fundo com dark_uv =
+    # caixa preta solida sem luzes. O flip_winding acima e so dos
+    # tris do GLB; caixa/painel sao autorados aqui e precisam nascer
+    # com normal para FORA, igual ao decal() do procedural
+    # (outward=(0,1,0)). Caixa: cada quad invertido em relacao a
+    # versao anterior. Painel: inf-esq, sup-esq, sup-dir, inf-dir
+    # (normal +y), UVs acompanhando cada canto.
+    for quad in ((7, 6, 5, 4), (2, 3, 0, 1), (3, 7, 4, 0),
+                 (6, 2, 1, 5), (3, 2, 6, 7), (4, 5, 1, 0)):
         mesh.quad(*[c[i] for i in quad], 'traffic_light.png',
                   uvs=dark_uv)
     v1 = 1.0 / 3.0 if traffic_uv == 'third' else 1.0
     mesh.quad((-hw + 0.005, y1 + 0.002, cz - hh + 0.005),
-              (hw - 0.005, y1 + 0.002, cz - hh + 0.005),
-              (hw - 0.005, y1 + 0.002, cz + hh - 0.005),
               (-hw + 0.005, y1 + 0.002, cz + hh - 0.005),
+              (hw - 0.005, y1 + 0.002, cz + hh - 0.005),
+              (hw - 0.005, y1 + 0.002, cz - hh + 0.005),
               'traffic_light.png',
               # painel de cima da textura empilhada: base v=1/3,
               # topo v=0 (motor amostra row=v*altura e desloca
               # v += rsg/3 p/ amarelo/verde; senao fatia o painel)
-              uvs=((0.0, v1), (1.0, v1), (1.0, 0.0), (0.0, 0.0)))
+              uvs=((0.0, v1), (0.0, 0.0), (1.0, 0.0), (1.0, v1)))
     stats = spmc.write_spm(mesh, os.path.join(out, 'leonardo.spm'))
     with open(os.path.join(out, 'leonardo.png'), 'wb') as f:
         f.write(png)

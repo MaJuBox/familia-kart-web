@@ -392,15 +392,32 @@ def base_kart_from_zip(assets_zip):
     return mesh, files
 
 
-def transform(mesh, scale, offset):
-    """Cópia da malha escalada e transladada (normais intactas)."""
+def transform(mesh, scale, offset, flip_winding=False):
+    """Cópia da malha escalada e transladada.
+
+    flip_winding inverte a ordem dos vértices de cada triângulo.
+    Necessário no piloto 3D: a conversão glTF->autoria do
+    glb_to_spm troca y<->z (espelho, determinante -1), então o
+    winding do piloto fica oposto ao da carroceria extraída do
+    SPM do jogo (medido: 23.458/24.056 tris do Júnior com a
+    normal geométrica oposta à normal do vértice; carroceria
+    3.176/3.176 alinhadas). Sem inverter, o motor descarta as
+    faces da frente (backface culling) e mostra o interior do
+    modelo: o rosto aparece visto de trás e a textura parece
+    girar junto com a câmera (Mayra, 2026-12-13). A direção do
+    piloto já estava certa (frente +y, igual ao kart); não é
+    rotação de 180°. Mesmo flip aplicado ao Leonardo 3D em
+    build_leonardo.py.
+    """
     out = spm.Mesh()
     ox, oy, oz = offset
+    ordem = (0, 2, 1) if flip_winding else (0, 1, 2)
     for t in mesh.tris:
         ps = [(p[0] * scale + ox, p[1] * scale + oy,
                p[2] * scale + oz) for p in t[0:3]]
-        out.tris.append((ps[0], ps[1], ps[2], t[3], t[4], t[5],
-                         t[6], t[7], t[8], t[9]))
+        out.tris.append(tuple(ps[i] for i in ordem) +
+                        tuple(t[3 + i] for i in ordem) +
+                        tuple(t[6 + i] for i in ordem) + (t[9],))
     return out
 
 
@@ -480,7 +497,8 @@ def gerar_kart(destino, pid, base_mesh, base_files):
         scale, seat = PILOT_FIT.get(pid, (PILOT_SCALE, PILOT_SEAT))
         pilot_mesh.tris = [t[:9] + (f'piloto3d-{pid}.png',)
                            for t in pilot_mesh.tris]
-        mesh.extend(transform(pilot_mesh, scale, seat))
+        mesh.extend(transform(pilot_mesh, scale, seat,
+                              flip_winding=True))
         with open(os.path.join(pasta, f'piloto3d-{pid}.png'), 'wb') as f:
             f.write(png)
         materials = MATERIALS_3D.format(pid=pid)

@@ -1000,8 +1000,11 @@ def build_cat_3d(out, traffic_uv='third'):
     for t in src.tris:
         ps = [(p[0] * LEO3D_SCALE + ox, p[1] * LEO3D_SCALE + oy,
                p[2] * LEO3D_SCALE + oz) for p in t[0:3]]
-        mesh.tris.append((ps[0], ps[1], ps[2], t[3], t[4], t[5],
-                          t[6], t[7], t[8], 'leonardo.png'))
+        # flip de winding: mesmo espelho glTF->autoria dos pilotos
+        # (ver build_pilotos3d.transform); sem ele o motor descarta
+        # as faces da frente e mostra o interior do modelo.
+        mesh.tris.append((ps[0], ps[2], ps[1], t[3], t[5], t[4],
+                          t[6], t[8], t[7], 'leonardo.png'))
     # semaforo: caixa escura + painel traffic_light.png na frente
     # da helice (frente do modelo ~y=1,46). Pequeno e BAIXO (topo
     # em z=-0,08, abaixo do nariz/cabine): a versao anterior
